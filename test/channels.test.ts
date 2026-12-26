@@ -1,0 +1,124 @@
+/** Checks the real email, WhatsApp and browser call code against stand-ins for Gmail and Meta. Starts its own server and database. */
+import assert from 'node:assert/strict'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { createHmac } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { b64, hmacSign, sha256, signingText } from '../worker/crypto.ts'
+
+const PORT = 8799, MOCK = 8798, BASE = `http://localhost:${PORT}`
+const vars = Object.fromEntries(readFileSync('.dev.vars', 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/"/g, '')]))
+const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify' }
+const dir = mkdtempSync(join(tmpdir(), 'educrm-'))
+const got: { url: string; auth?: string; body: any }[] = []
+let refuse = false
+let mock: Server, app: ChildProcess
+
+before(async () => {
+  mock = createServer((q, r) => {
+    if (q.url === '/echo') return void r.end('{"ok":true}')
+    let raw = ''
+    q.on('data', (d) => (raw += d)).on('end', () => {
+      got.push({ url: q.url!, auth: q.headers.authorization, body: JSON.parse(raw) })
+      if (refuse) { r.statusCode = 400; return void r.end('{"error":{"code":131047}}') }
+      // Apps Script answers with a redirect to the real reply.
+      if (q.url === '/exec') { r.writeHead(302, { location: `http://localhost:${MOCK}/echo` }); return void r.end() }
+      r.end('{"messages":[{"id":"wamid.1"}]}')
+    })
+  }).listen(MOCK)
+  const wr = (...a: string[]) => execFileSync('npx', ['wrangler', ...a, '--local', '--persist-to', dir], { stdio: 'ignore', env: { ...process.env, CI: '1' } })
+  execFileSync('node', ['scripts/setup.ts'], { stdio: 'ignore' })
+  wr('d1', 'migrations', 'apply', 'educrm')
+  wr('d1', 'execute', 'educrm', '--file', 'seed.sql', '--yes')
+  app = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', dir, ...Object.entries(KEYS).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { stdio: 'ignore', detached: true })
+  for (let i = 0; ; i++) {
+    if (await fetch(BASE + '/api/me').then(() => true, () => false)) break
+    if (i > 80) throw new Error('The server did not start')
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}, { timeout: 90_000 })
+after(() => { process.kill(-app.pid!); mock.close(); mock.closeAllConnections(); rmSync(dir, { recursive: true, force: true }) })
+
+async function meera() {
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair
+  let cookie = '', id = ''
+  const go = async (path: string, method = 'GET', data?: unknown) => {
+    const url = '/api' + path, body = data === undefined ? '' : JSON.stringify(data), ts = String(Date.now()), nonce = crypto.randomUUID()
+    const sig = b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(signingText(method, url, ts, nonce, await sha256(body)))))
+    const r = await fetch(BASE + url, { method, body: body || undefined, headers: { cookie, ...(id && { 'x-device-id': id, 'x-device-ts': ts, 'x-device-nonce': nonce, 'x-device-sig': sig }) } })
+    cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie
+    return { status: r.status, json: (await r.json()) as any }
+  }
+  await go('/login', 'POST', { email: 'meera@educrm.example', password: vars.DEMO_PASSWORD })
+  id = (await go('/device/enrol', 'POST', { label: 'Test', code: vars.REVIEWER_CODE, publicKey: await crypto.subtle.exportKey('jwk', pair.publicKey) })).json.id
+  return go
+}
+const pub = async (path: string, data?: unknown, token = '') => {
+  const r = await fetch(`${BASE}/api/public${path}`, { method: data ? 'POST' : 'GET', body: data ? JSON.stringify(data) : undefined, headers: { 'x-chat-token': token } })
+  return { status: r.status, json: (await r.json()) as any }
+}
+const find = async (m: Awaited<ReturnType<typeof meera>>, q: string) => (await m('/crm/leads?q=' + encodeURIComponent(q))).json.leads[0].id as string
+const metaPost = (raw: string, secret = KEYS.WHATSAPP_APP_SECRET) =>
+  fetch(BASE + '/api/hooks/whatsapp', { method: 'POST', body: raw, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex') } })
+
+test('WhatsApp: Meta can verify the address, a signed message arrives once, and the reply goes out', async () => {
+  const check = (t: string) => fetch(`${BASE}/api/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=${t}&hub.challenge=42`)
+  assert.equal(await (await check('test-verify')).text(), '42')
+  assert.equal((await check('wrong')).status, 403)
+  const raw = JSON.stringify({ entry: [{ changes: [{ value: { contacts: [{ wa_id: '919812300001', profile: { name: 'Wa Test' } }], messages: [{ id: 'wamid.in', from: '919812300001', type: 'text', text: { body: 'Hello from WhatsApp' } }] } }] }] })
+  assert.equal((await metaPost(raw, 'wrong')).status, 401)
+  assert.equal((await metaPost(raw)).status, 200)
+  assert.equal((await metaPost(raw)).status, 200)
+  const m = await meera(), id = await find(m, '9812300001')
+  const s = (await m('/crm/leads/' + id)).json
+  assert.equal(s.events.filter((e: any) => e.channel === 'whatsapp').length, 1)
+  assert.deepEqual((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Hi' })).json, { status: 'sent', simulated: false })
+  const sent = got.at(-1)!
+  assert.equal(sent.url, '/111/messages'); assert.equal(sent.auth, 'Bearer test-token'); assert.equal(sent.body.to, '919812300001'); assert.equal(sent.body.text.body, 'Hi')
+  refuse = true
+  const failed = await m(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Not delivered' })
+  refuse = false
+  assert.equal(failed.status, 400)
+  assert.ok(!(await m('/crm/leads/' + id)).json.events.some((e: any) => e.body === 'Not delivered'), 'a failed message is not shown as sent')
+})
+
+test('email: a signed email arrives once and the reply is signed for the Gmail script', async () => {
+  const raw = JSON.stringify({ id: 'g1', email: 'mailtest@example.com', name: 'Mail Test', body: 'Hello from email' })
+  const post = async (secret: string) => { const ts = String(Date.now()); return fetch(BASE + '/api/hooks/email', { method: 'POST', body: raw, headers: { 'x-gateway-ts': ts, 'x-gateway-signature': await hmacSign(secret, `email\n${ts}\n${raw}`) } }) }
+  assert.equal((await post('wrong')).status, 401)
+  assert.deepEqual(await (await post('test-email')).json(), { ok: true, duplicate: false })
+  assert.deepEqual(await (await post('test-email')).json(), { ok: true, duplicate: true })
+  const m = await meera(), id = await find(m, 'Mail Test')
+  assert.equal((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'email', body: 'Fees attached' })).json.simulated, false)
+  const { ts, to, body, sig } = got.at(-1)!.body
+  assert.equal(to, 'mailtest@example.com')
+  // The same sum Apps Script does.
+  assert.equal(sig, createHmac('sha256', 'test-email').update(`${ts}\n${to}\n${body}`).digest('base64'))
+})
+
+test('nothing real is ever sent to an invented student', async () => {
+  const m = await meera(), n = got.length
+  const id = (await m('/crm/leads?page=2')).json.leads[0].id
+  assert.equal((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Hi' })).json.simulated, true)
+  assert.equal(got.length, n)
+})
+
+test('browser call: only the student being called can answer, and it lands on the timeline once', async () => {
+  const start = (phone: string) => pub('/chat/start', { name: 'Call Test', phone, course: 'BBA', consent: true, adult: true }).then((r) => r.json.token as string)
+  const [token, other] = await Promise.all([start('9812300002'), start('9812300003')])
+  await Promise.all([pub('/chat/messages', undefined, token), pub('/chat/messages', undefined, other)])
+  const m = await meera(), id = await find(m, '9812300002')
+  const call = (await m(`/crm/leads/${id}/calls`, 'POST', { kind: 'video', offer: 'v=0 offer' })).json.id
+  assert.equal((await pub('/chat/messages', undefined, token)).json.call.offer, 'v=0 offer')
+  assert.equal((await pub('/chat/messages', undefined, other)).json.call, null)
+  assert.equal((await pub('/chat/calls/' + call, { answer: 'v=0 answer' }, other)).status, 404)
+  assert.equal((await pub('/chat/calls/' + call, { answer: 'v=0 answer' }, token)).status, 200)
+  assert.deepEqual((await m('/crm/calls/' + call)).json, { status: 'active', answer: 'v=0 answer' })
+  await Promise.all([m(`/crm/calls/${call}/end`, 'POST'), pub('/chat/calls/' + call, { end: true }, token)])
+  const s = (await m('/crm/leads/' + id)).json
+  assert.equal(s.events.filter((e: any) => e.channel === 'video').length, 1)
+  assert.deepEqual((await m('/crm/calls/' + call)).json, { status: 'ended', answer: null })
+})

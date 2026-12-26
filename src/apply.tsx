@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Media } from './call.tsx'
+import { describe, newPeer, openMedia, stop } from './rtc.ts'
 import { COURSES, Icon } from './ui.tsx'
 
 async function call(path: string, method: string, data?: unknown, token?: string) {
@@ -31,7 +33,7 @@ export function Apply() {
         <img src="/icon.svg" alt="" width="44" />
         <h1>Find the right course with a real counsellor</h1>
         <p>Tell us what you want to study. You can chat now or ask for a call.</p>
-        <p className="muted small">This is a demo college. Please use a made-up name and number.</p>
+        <p className="muted small">This is a demo college. Use a made-up name. Give a phone number or email only if it is yours or made up for this test.</p>
       </div>
       {token ? <Chat token={token} end={() => { sessionStorage.removeItem('chat'); setToken('') }} /> : sent ? (
         <div className="door-card wide"><h2>Thank you</h2><p>A counsellor will contact you soon.</p><button onClick={() => setSent(false)}>Ask another question</button></div>
@@ -61,8 +63,9 @@ function Chat({ token, end }: { token: string; end: () => void }) {
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
-  const load = () => call('/chat/messages', 'GET', undefined, token).then((r) => setList(r.messages), (e) => setError(e.message))
-  useEffect(() => { void load(); const t = setInterval(() => { if (!document.hidden) void load() }, 4000); return () => clearInterval(t) }, [token])
+  const [ring, setRing] = useState<Ring | null>(null)
+  const load = () => call('/chat/messages', 'GET', undefined, token).then((r) => { setList(r.messages); setRing(r.call) }, (e) => setError(e.message))
+  useEffect(() => { void load(); const t = setInterval(() => { void load() }, 3000); return () => clearInterval(t) }, [token])
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }) }, [list.length])
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -72,9 +75,55 @@ function Chat({ token, end }: { token: string; end: () => void }) {
   return (
     <div className="door-card wide">
       <div className="head"><h2>Chat with a counsellor</h2><button className="link" onClick={end}>End chat</button></div>
+      <Incoming ring={ring} token={token} />
       <div className="bubbles">{!list.length && <p className="muted">Ask your first question below.</p>}{list.map((m) => <p key={m.id} className={m.mine ? 'mine' : ''}>{m.body}</p>)}<div ref={bottom} /></div>
       {error && <p className="error" role="alert">{error}</p>}
       <form className="inline" onSubmit={submit}><input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Type your question" aria-label="Your message" maxLength={1000} /><button className="primary">Send</button></form>
     </div>
   )
+}
+
+interface Ring { id: string; kind: 'voice' | 'video'; status: string; offer: string }
+
+/** The student's side of a live call. */
+function Incoming({ ring, token }: { ring: Ring | null; token: string }) {
+  const [joined, setJoined] = useState('')
+  const [local, setLocal] = useState<MediaStream | null>(null)
+  const [remote, setRemote] = useState<MediaStream | null>(null)
+  const [error, setError] = useState('')
+  const pc = useRef<RTCPeerConnection | null>(null)
+  const media = useRef<MediaStream | null>(null)
+  const kind = useRef<Ring['kind']>('voice')
+  const [gone, setGone] = useState('')
+  const clear = () => { pc.current?.close(); pc.current = null; stop(media.current); media.current = null; setLocal(null); setRemote(null); setJoined('') }
+  const tell = (id: string, data: object) => call('/chat/calls/' + id, 'POST', data, token)
+  const end = (id: string) => { setGone(id); clear(); void tell(id, { end: true }).catch(() => {}) }
+  useEffect(() => clear, [])
+  // The counsellor hung up.
+  useEffect(() => { if (joined && joined !== 'joining' && ring?.id !== joined) clear() }, [ring, joined])
+  async function accept(r: Ring) {
+    setError(''); setJoined('joining'); kind.current = r.kind
+    try {
+      media.current = await openMedia(r.kind === 'video')
+      setLocal(media.current)
+      pc.current = newPeer(media.current, setRemote, () => { setError('The connection was lost.'); end(r.id) })
+      await pc.current.setRemoteDescription({ type: 'offer', sdp: r.offer })
+      await tell(r.id, { answer: await describe(pc.current, await pc.current.createAnswer()) })
+      setJoined(r.id)
+    } catch (e) { clear(); setError((e as Error).message) }
+  }
+  if (joined) return (
+    <div className="incoming">
+      {kind.current === 'video' ? <div className="stagebox">{remote ? <Media stream={remote} className="them" /> : <div className="them wait">Connecting…</div>}<Media stream={local} muted className="me" /></div> : <><p><b>On a voice call with your counsellor</b></p><Media stream={remote} className="hidden-audio" /></>}
+      {joined !== 'joining' && <button className="danger" onClick={() => end(joined)}>End call</button>}
+    </div>
+  )
+  if (ring?.status === 'ringing' && ring.id !== gone) return (
+    <div className="incoming" role="alert">
+      <p><b>Your counsellor is calling you.</b> {ring.kind === 'video' ? 'Your camera and microphone' : 'Your microphone'} will turn on if you answer.</p>
+      {error && <p className="error">{error}</p>}
+      <div className="actions"><button onClick={() => end(ring.id)}>Decline</button><button className="primary" onClick={() => void accept(ring)}>Answer {ring.kind} call</button></div>
+    </div>
+  )
+  return error ? <p className="error" role="alert">{error}</p> : null
 }

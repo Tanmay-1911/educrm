@@ -3,9 +3,11 @@ import { deleteCookie, setCookie } from 'hono/cookie'
 import { allow, clientIp, COOKIE, loadSession, log, logAs, scope } from './access.ts'
 import { hashPassword, hmacVerify, randomId, safeEqual, sha256, vault } from './crypto.ts'
 import { DAY, demo, MIN, type App, type User } from './env.ts'
-import { addEvent, adapters, CHANNELS, isChannel, receive, resolveLead, send } from './gateway.ts'
+import { answerCall, crmCalls, ringingFor } from './calls.ts'
+import { addEvent, adapter, isChannel, receive, resolveLead, send, simulatedChannels } from './gateway.ts'
 import { validCidr } from './network.ts'
 import { normalPhone, redact } from './privacy.ts'
+import { whatsappMessages, whatsappSigned } from './providers.ts'
 
 const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost']
 const PAGE = 20
@@ -72,7 +74,7 @@ authed.use('*', async (c, next) => {
 authed.get('/me', async (c) => {
   const s = c.get('s')
   if (s.gate !== 'ok') await logAs(c, 'open_crm', 'blocked', s.gate === 'network' ? 'Outside the office network' : `Device is ${s.gate}`)
-  return c.json({ user: s.user, gate: s.gate, ip: s.ip, device: s.deviceLabel, reviewer: s.reviewer, demo: demo(c.env) })
+  return c.json({ user: s.user, gate: s.gate, ip: s.ip, device: s.deviceLabel, reviewer: s.reviewer, demo: demo(c.env), simulated: simulatedChannels(c.env) })
 })
 
 authed.post('/logout', async (c) => {
@@ -220,10 +222,11 @@ crm.get('/leads/:id', async (c) => {
     `SELECT e.id,e.channel,e.direction,e.body_enc,e.meta,e.simulated,e.created_at,u.name by FROM events e LEFT JOIN users u ON u.id=e.user_id
      WHERE e.lead_id=? ORDER BY e.created_at DESC, e.rowid DESC LIMIT 100`,
   ).bind(id).all<any>()
+  const synthetic = await c.env.DB.prepare('SELECT 1 x FROM leads WHERE id=? AND synthetic=1').bind(id).first()
   const events = await Promise.all(ev.results.map(async ({ body_enc, meta, ...e }) => ({ ...e, meta: JSON.parse(meta), body: redact(await v.open(body_enc)) })))
-  const chat = await c.env.DB.prepare('SELECT 1 x FROM chats WHERE lead_id=? LIMIT 1').bind(id).first()
-  const can = { webchat: !!chat, email: !!lead.email, phone: !!lead.phone }
-  return c.json({ lead, events: events.reverse(), can, simulated: CHANNELS.filter((x) => adapters[x].simulated) })
+  const chat = await c.env.DB.prepare('SELECT MAX(last_seen) seen FROM chats WHERE lead_id=?').bind(id).first<{ seen: number | null }>()
+  const can = { webchat: chat?.seen != null, live: (chat?.seen ?? 0) > Date.now() - 45_000, email: !!lead.email, phone: !!lead.phone }
+  return c.json({ lead, events: events.reverse(), can, simulated: synthetic ? ['whatsapp', 'sms', 'email', 'call'] : simulatedChannels(c.env) })
 })
 
 crm.patch('/leads/:id', async (c) => {
@@ -273,14 +276,17 @@ crm.post('/leads/:id/send', async (c) => {
     await logAs(c, 'add_note', 'ok', '', id)
     return c.json({ status: 'saved' })
   }
-  if (!isChannel(channel) || channel === 'walkin') return c.json({ error: 'Unknown channel' }, 400)
+  if (!isChannel(channel) || channel === 'walkin' || channel === 'video') return c.json({ error: 'Unknown channel' }, 400)
   if (redact(msg) !== msg) {
     await logAs(c, 'share_contact', 'blocked', `Tried to send a phone number or email on ${channel}`, id)
     return c.json({ error: 'Phone numbers and emails can’t be sent in messages. Keep the conversation in EduCRM.' }, 400)
   }
   const mins = Math.min(Math.max(Math.round(Number(b.minutes) || 0), 0), 240)
   const r = await send(c.env, v, { leadId: id, channel, body: msg, userId: s.user.id, meta: channel === 'call' ? { minutes: mins } : {} })
-  if ('error' in r) return c.json(r, 400)
+  if ('error' in r) {
+    if ('failed' in r) await logAs(c, `send_${channel}`, 'blocked', 'The provider did not accept it', id)
+    return c.json({ error: r.error }, 400)
+  }
   await logAs(c, `send_${channel}`, 'ok', '', id)
   return c.json(r)
 })
@@ -292,15 +298,17 @@ crm.post('/leads/:id/simulate', async (c) => {
   if (!(await getLead(c, id))) return c.json({ error: 'Student not found' }, 404)
   const b = await body(c)
   const channel = text(b.channel, 20)
-  if (!isChannel(channel) || !adapters[channel].simulated) return c.json({ error: 'This channel is not simulated' }, 400)
   const v = c.get('vault')
-  const row = await c.env.DB.prepare('SELECT phone_enc,email_enc FROM leads WHERE id=?').bind(id).first<{ phone_enc: string | null; email_enc: string | null }>()
+  const row = await c.env.DB.prepare('SELECT phone_enc,email_enc,synthetic FROM leads WHERE id=?').bind(id).first<{ phone_enc: string | null; email_enc: string | null; synthetic: number }>()
+  if (!isChannel(channel) || !(row?.synthetic ? ['whatsapp', 'sms', 'email', 'call'].includes(channel) : adapter(c.env, channel).simulated)) return c.json({ error: 'This channel is not simulated' }, 400)
   const contact = channel === 'email' && row?.email_enc && !row.phone_enc ? { email: await v.open(row.email_enc) } : row?.phone_enc ? { phone: await v.open(row.phone_enc) } : null
   if (!contact) return c.json({ error: 'No contact saved for this channel' }, 400)
   await receive(c.env, v, { channel, contact, body: text(b.body, 2000) || 'Hello', simulated: true, externalId: `sim-${randomId()}` })
   await logAs(c, 'simulate_message', 'ok', channel, id)
   return c.json({ ok: true })
 })
+
+crmCalls(crm, getLead)
 
 crm.get('/counsellors', async (c) => {
   const u = c.get('s').user
@@ -415,7 +423,7 @@ pub.post('/chat/start', async (c) => {
 })
 const chatOf = async (c: any) => {
   const t = c.req.header('x-chat-token')
-  return t ? (c.env.DB.prepare('SELECT id,lead_id FROM chats WHERE token_hash=? AND created_at>?').bind(await sha256(t), Date.now() - 7 * DAY).first() as Promise<{ id: string; lead_id: string } | null>) : null
+  return t ? (c.env.DB.prepare('SELECT id,lead_id,last_seen FROM chats WHERE token_hash=? AND created_at>?').bind(await sha256(t), Date.now() - 7 * DAY).first() as Promise<{ id: string; lead_id: string; last_seen: number } | null>) : null
 }
 pub.post('/chat/send', async (c) => {
   const chat = await chatOf(c)
@@ -428,9 +436,16 @@ pub.post('/chat/send', async (c) => {
 pub.get('/chat/messages', async (c) => {
   const chat = await chatOf(c)
   if (!chat) return c.json({ error: 'Chat has ended' }, 404)
+  if (chat.last_seen < Date.now() - 15_000) await c.env.DB.prepare('UPDATE chats SET last_seen=? WHERE id=?').bind(Date.now(), chat.id).run()
   const v = c.get('vault')
   const r = await c.env.DB.prepare('SELECT id,direction,body_enc,created_at FROM events WHERE chat_id=? ORDER BY created_at, rowid LIMIT 200').bind(chat.id).all<any>()
-  return c.json({ messages: await Promise.all(r.results.map(async (m) => ({ id: m.id, mine: m.direction === 'in', body: await v.open(m.body_enc), at: m.created_at }))) })
+  return c.json({ call: await ringingFor(c.env, chat.id), messages: await Promise.all(r.results.map(async (m) => ({ id: m.id, mine: m.direction === 'in', body: await v.open(m.body_enc), at: m.created_at }))) })
+})
+
+pub.post('/chat/calls/:id', async (c) => {
+  const chat = await chatOf(c)
+  if (!chat) return c.json({ error: 'Chat has ended' }, 404)
+  return answerCall(c, chat.id, await body(c))
 })
 
 /* ---------- Provider webhooks: WhatsApp, SMS, calls, email and video all arrive here ---------- */
@@ -452,6 +467,37 @@ app.post('/api/gateway/:channel', async (c) => {
     contact: { name: text(b.name, 80), phone: text(b.phone, 30), email: text(b.email, 254), course: text(b.course, 60) },
   })
   return r ? c.json({ ok: true, duplicate: r.duplicate }) : c.json({ error: 'No usable phone or email' }, 400)
+})
+
+// Gmail bridge: same signature rule as above, with a secret of its own.
+app.post('/api/hooks/email', async (c) => {
+  const raw = await c.req.text()
+  const ts = c.req.header('x-gateway-ts') ?? ''
+  const fresh = /^\d{13}$/.test(ts) && Math.abs(Date.now() - Number(ts)) < 5 * MIN
+  if (!c.env.EMAIL_SCRIPT_SECRET || !fresh || !(await hmacVerify(c.env.EMAIL_SCRIPT_SECRET, `email\n${ts}\n${raw}`, c.req.header('x-gateway-signature') ?? ''))) {
+    await log(c.env, { ip: clientIp(c) }, 'gateway', 'blocked', 'Bad email signature')
+    return c.json({ error: 'Bad signature' }, 401)
+  }
+  const b = JSON.parse(raw)
+  const r = await receive(c.env, c.get('vault'), { channel: 'email', body: text(b.body, 4000) || '(empty message)', externalId: `email:${text(b.id, 100)}`, contact: { name: text(b.name, 80), email: text(b.email, 254) } })
+  return c.json({ ok: !!r, duplicate: !!r?.duplicate })
+})
+
+// Meta checks this address once, then posts each WhatsApp message to it.
+app.get('/api/hooks/whatsapp', async (c) => {
+  const ok = !!c.env.WHATSAPP_VERIFY_TOKEN && c.req.query('hub.mode') === 'subscribe' && safeEqual(await sha256(c.req.query('hub.verify_token') ?? ''), await sha256(c.env.WHATSAPP_VERIFY_TOKEN))
+  return ok ? c.text(c.req.query('hub.challenge') ?? '') : c.json({ error: 'Not allowed' }, 403)
+})
+app.post('/api/hooks/whatsapp', async (c) => {
+  const raw = await c.req.text()
+  if (!c.env.WHATSAPP_APP_SECRET || !(await whatsappSigned(c.env.WHATSAPP_APP_SECRET, raw, c.req.header('x-hub-signature-256') ?? ''))) {
+    await log(c.env, { ip: clientIp(c) }, 'gateway', 'blocked', 'Bad WhatsApp signature')
+    return c.json({ error: 'Bad signature' }, 401)
+  }
+  for (const m of whatsappMessages(JSON.parse(raw))) {
+    await receive(c.env, c.get('vault'), { channel: 'whatsapp', body: m.body.slice(0, 4000), externalId: `whatsapp:${m.id}`, contact: { name: m.name.slice(0, 80), phone: m.phone } })
+  }
+  return c.json({ ok: true })
 })
 
 app.route('/api/public', pub)

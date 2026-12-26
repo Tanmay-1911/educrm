@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
+import { LiveCall } from './call.tsx'
 import { ago, Avatar, cap, CH, day, Icon, STAGES, State, useApi, when, type Lead, type User } from './ui.tsx'
 
 interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; form?: boolean }; simulated: number; created_at: number; by: string | null }
-interface Data { lead: Lead; events: Ev[]; can: { webchat: boolean; email: boolean; phone: boolean }; simulated: string[] }
-const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'video', 'note']
+interface Data { lead: Lead; events: Ev[]; can: { webchat: boolean; live: boolean; email: boolean; phone: boolean }; simulated: string[] }
+const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'note']
 
 export function Student({ id, me, demo, from }: { id: string; me: User; demo: boolean; from: string }) {
   const { data, error, reload } = useApi<Data>('/crm/leads/' + id, 8000)
@@ -14,6 +15,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState('')
   const [callAt, setCallAt] = useState<number | null>(null)
+  const [liveCall, setLiveCall] = useState<'voice' | 'video' | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const count = data?.events.length ?? 0
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [count])
@@ -50,7 +52,12 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
     </div>
     <div className="student">
       <aside>
-        <button className="primary big" disabled={!can.phone || busy || callAt !== null} onClick={() => setCallAt(Date.now())}><Icon name="call" />Call through EduCRM</button>
+        <section className="call-box">
+          <h2>Call</h2>
+          <p className={'presence ' + (can.live ? 'on' : '')}>{can.live ? `${l.name.split(' ')[0]} is in web chat now` : 'Not in web chat now'}</p>
+          <div className="two"><button className="primary" disabled={!can.live || !!liveCall || callAt !== null} onClick={() => setLiveCall('video')}><Icon name="video" />Video</button><button className="primary" disabled={!can.live || !!liveCall || callAt !== null} onClick={() => setLiveCall('voice')}><Icon name="webcall" />Voice</button></div>
+          <button disabled={!can.phone || busy || !!liveCall || callAt !== null} onClick={() => setCallAt(Date.now())}><Icon name="call" />Phone call (simulated)</button>
+        </section>
         <section><h2>Next step</h2><FollowUp key={l.next_action_at ?? 0} l={l} save={patch} busy={busy} /></section>
         <section><h2>Contact</h2><dl>
           <dt>Phone</dt><dd className="mono">{l.phone ?? 'Not given'}</dd>
@@ -80,17 +87,17 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
           <div ref={end} />
         </ol>
         {fail && <p className="error" role="alert">{fail}</p>}
-        {callAt !== null ? <CallPanel name={l.name} start={callAt} done={async (body, minutes) => { if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'call', body, minutes }))) setCallAt(null) }} cancel={() => setCallAt(null)} busy={busy} /> : (
+        {liveCall ? <LiveCall leadId={id} name={l.name.split(' ')[0]} kind={liveCall} close={() => { setLiveCall(null); void reload() }} /> : callAt !== null ? <CallPanel name={l.name} start={callAt} done={async (body, minutes) => { if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'call', body, minutes }))) setCallAt(null) }} cancel={() => setCallAt(null)} busy={busy} /> : (
           <div className="composer">
             <div className="chips" role="group" aria-label="Send by">
               {WRITE.map((c) => <button key={c} aria-pressed={ch === c} disabled={!usable(c)} title={usable(c) ? undefined : c === 'webchat' ? 'The student has not opened web chat' : 'No contact saved'} onClick={() => setChannel(c)}><Icon name={c} />{CH[c]}</button>)}
             </div>
             <textarea value={msg} rows={3} maxLength={2000} onChange={(e) => setMsg(e.target.value)} aria-label="Message"
-              placeholder={ch === 'note' ? 'Only your team sees this note' : ch === 'video' ? 'Suggest a time for the video call' : `Write to ${l.name.split(' ')[0]}`}
+              placeholder={ch === 'note' ? 'Only your team sees this note' : `Write to ${l.name.split(' ')[0]}`}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendMsg() }} />
             <div className="actions">
               {demo && simulated.includes(ch) && <button disabled={busy || !msg.trim()} title="Demo: adds your text as if the student sent it" onClick={async () => { if (await act(() => api(`/crm/leads/${id}/simulate`, 'POST', { channel: ch, body: msg }))) setMsg('') }}>Demo: send as the student</button>}
-              <button className="primary" disabled={busy || !msg.trim() || !usable(ch)} onClick={() => void sendMsg()}>{ch === 'note' ? 'Save note' : ch === 'video' ? 'Send video invite' : `Send ${CH[ch]}`}</button>
+              <button className="primary" disabled={busy || !msg.trim() || !usable(ch)} onClick={() => void sendMsg()}>{ch === 'note' ? 'Save note' : `Send ${CH[ch]}`}</button>
             </div>
           </div>
         )}

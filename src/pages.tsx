@@ -68,10 +68,10 @@ export function Board() {
             <h2>{cap(c.stage)} <span className="count">{c.total}</span></h2>
             {c.leads.map((l) => (
               <a key={l.id} className="card" href={'#/student/' + l.id} draggable onDragStart={(e) => { e.dataTransfer.clearData(); e.dataTransfer.setData('text/plain', l.id) }}>
-                <b>{l.name}</b><small>{l.course}</small><Need l={l} />
+                <b>{l.name}</b><small>{l.course}</small><Need l={l} short />
               </a>
             ))}
-            {c.total > c.leads.length && <a className="more" href={'#/students'}>{c.total - c.leads.length} more in Students</a>}
+            {c.total > c.leads.length && <a className="more" href={'#/students/' + c.stage}>See all {c.total}<span className="sr"> {c.stage} students</span><Icon name="next" /></a>}
             {!c.total && <p className="muted small">Nobody here</p>}
           </section>
         ))}
@@ -80,12 +80,12 @@ export function Board() {
   )
 }
 
-export function Students({ me }: { me: User }) {
+export function Students({ me, stage }: { me: User; stage: string }) {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
-  const [stage, setStage] = useState('')
   const [page, setPage] = useState(0)
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(0) }, 350); return () => clearTimeout(t) }, [q])
+  useEffect(() => setPage(0), [stage])
   const { data, error } = useApi<{ leads: Lead[]; total: number; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`, 8000)
   return (
     <>
@@ -94,7 +94,7 @@ export function Students({ me }: { me: User }) {
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, course or full phone number" aria-label="Search students" />
       </div>
       <div className="chips stages" role="group" aria-label="Stage">
-        {['', ...STAGES].map((s) => <button key={s} className={s && 's-' + s} aria-pressed={stage === s} onClick={() => { setStage(s); setPage(0) }}>{s ? cap(s) : 'All stages'}</button>)}
+        {['', ...STAGES].map((s) => <button key={s} className={s && 's-' + s} aria-pressed={stage === s} onClick={() => { location.hash = s ? '#/students/' + s : '#/students' }}>{s ? cap(s) : 'All stages'}</button>)}
       </div>
       {!data ? <State error={error} /> : data.leads.length === 0 ? <p className="muted pad">No student matches. Check the spelling or clear the filter.</p> : (
         <>

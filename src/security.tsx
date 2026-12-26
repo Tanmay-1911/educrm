@@ -7,7 +7,7 @@ const ACTION: Record<string, string> = {
   login: 'Signed in', logout: 'Signed out', open_crm: 'Opened EduCRM', device_register: 'Registered a device', device_change: 'Changed a device', network_add: 'Added a network', network_remove: 'Removed a network',
   view_student: 'Opened a student', view_list: 'Viewed a list', change_stage: 'Changed stage', set_follow_up: 'Set a next step', move_student: 'Moved a student', add_walkin: 'Added a walk-in', add_note: 'Wrote a note',
   share_contact: 'Shared a contact in a message', try_copy: 'Tried to copy', try_print: 'Tried to print', manager_page: 'Opened a manager page', simulate_message: 'Demo message', gateway: 'Provider message',
-  send_call: 'Called', send_whatsapp: 'Sent WhatsApp', send_sms: 'Sent SMS', send_email: 'Sent email', send_webchat: 'Replied on web chat', send_video: 'Sent a video invite',
+  send_call: 'Called', send_whatsapp: 'Sent WhatsApp', send_sms: 'Sent SMS', send_email: 'Sent email', send_webchat: 'Replied on web chat', start_video: 'Started a video call', start_voice: 'Started a voice call',
 }
 
 export function Security() {

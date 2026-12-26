@@ -11,14 +11,17 @@ Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 | Device lock, network lock, masking, access log, roles | Real |
 | Web chat, website form, walk-ins | Real |
 | Allocation, pipeline, follow-ups, team report | Real |
-| WhatsApp, SMS, calls, email, video | **Simulated**, and labelled so on screen. They pass through the same gateway code that a real provider would use. |
+| Video and voice calls in the browser, with a student who has web chat open | Real |
+| Email, WhatsApp | Real code. **Simulated until an account is connected**, see [docs/CHANNELS.md](docs/CHANNELS.md). The yellow bar in the app names what is simulated at that moment. |
+| SMS, calls to a phone number | **Simulated**, and labelled so on screen. |
+| Messages to the 64 invented students | Always simulated, so a made-up number is never contacted. |
 
 ## Try it
 
 1. Open the live link and sign in with a test account from the submission form. All use `@educrm.example`: `divya` and `kabir` are counsellors, `arjun` and `farah` are team leads, `meera` is the manager.
 2. You are blocked, because your device is not registered. Name the device and enter the reviewer code.
 3. Press **Pretend I left the office** to see the network lock.
-4. Open `/apply` in another window, start a chat as a student, then answer it from EduCRM.
+4. Open `/apply` in another window, start a chat as a student, then answer it from EduCRM. Keep the chat open and press **Video** on the student's page to call it.
 5. Sign in as `meera` and open **Security** to see every view and every blocked attempt.
 
 ## Architecture
@@ -29,7 +32,7 @@ flowchart LR
     B["Counsellor's browser<br/>device key that cannot be exported"]
   end
   S["Student<br/>website form and web chat"]
-  P["WhatsApp, SMS, call, email<br/>and video providers<br/>(simulated today)"]
+  P["WhatsApp and email<br/>when connected,<br/>SMS and phone calls simulated"]
   subgraph CF["One Cloudflare Worker"]
     G{"Access check<br/>1 session  2 signed by an approved device<br/>3 office network  4 role"}
     A["CRM routes<br/>masked data only"]
@@ -43,6 +46,7 @@ flowchart LR
   S --> GW
   P -->|"signed webhook"| GW
   GW --> P
+  B <-->|"live video and voice, direct and encrypted"| S
   GW --> AL --> D
 ```
 
@@ -50,6 +54,9 @@ flowchart LR
 |---|---|
 | `worker/access.ts` | The access check, roles, log and rate limits |
 | `worker/gateway.ts` | The one gateway, allocation and channel adapters |
+| `worker/providers.ts` | Gmail and WhatsApp |
+| `worker/calls.ts` | Introduces the two browsers for a live call |
+| `integrations/gmail.gs` | The script that runs inside the Gmail account |
 | `worker/privacy.ts` | Masking, and hiding of numbers typed inside messages |
 | `worker/index.ts` | All routes |
 | `src/` | The React screens |
@@ -70,7 +77,7 @@ npm run dev                                                    # http://localhos
 
 The demo password and reviewer code are in `.dev.vars`, which Git ignores.
 
-Tests: `npm test` checks masking and network rules. With the app running, `npm run test:api` attacks it: stolen cookies, replayed requests, wrong roles, full numbers in responses, bulk opening.
+Tests: `npm test` checks masking and network rules. With the app running, `npm run test:api` attacks it: stolen cookies, replayed requests, wrong roles, full numbers in responses, bulk opening. `npm run test:channels` checks email, WhatsApp and browser calls against stand-ins for Gmail and Meta.
 
 ## Put it online
 
@@ -81,7 +88,9 @@ For a real office: set `DEMO_MODE` to `false`, add the office's internet address
 
 ## Connect a real channel
 
-Write an adapter with a `deliver(to, body)` function in `worker/gateway.ts`, and point the provider's webhook, through a small signing step, at `POST /api/gateway/<channel>`. The student's number is decrypted only inside that call.
+Email and WhatsApp: follow [docs/CHANNELS.md](docs/CHANNELS.md).
+
+Any other: write its call in `worker/providers.ts`, pick it in `adapter()` in `worker/gateway.ts`, and point the provider's webhook, through a small signing step, at `POST /api/gateway/<channel>`. The student's number is decrypted only inside that call.
 
 ## Data
 

@@ -6,6 +6,9 @@
 | Server | Cloudflare Workers, Hono | One small shared monthly fee |
 | Database | Cloudflare D1 (SQLite) | Included in the same fee |
 | Security | Web Crypto: ECDSA device keys, AES-256-GCM, PBKDF2, HMAC | Built into the browser and server, so nothing extra to buy |
+| Live calls | WebRTC, with public STUN servers from Cloudflare and Google | Browser to browser, so no per-minute fee |
+| Email | Gmail through Google Apps Script, when connected | Free, up to 100 recipients a day on a personal account |
+| WhatsApp | Meta WhatsApp Cloud API, when connected | Direct from Meta, with no reseller fee |
 | Tests | Node.js test runner | Built in |
 | Deployment | GitHub Actions, Wrangler | Repeatable, one click |
 | AI used to build it | Claude (Opus 5.6) through Claude Code: planning, code, tests and documents | AI model used |

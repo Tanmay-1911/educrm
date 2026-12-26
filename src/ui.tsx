@@ -16,6 +16,8 @@ const PATHS: Record<string, string> = {
   video: 'M3 7h12v10H3V7Zm12 4 6-3v8l-6-3',
   walkin: 'M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 0v7m0-5-4 3m4-3 4 3m-4 2-3 7m3-7 3 7',
   note: 'M5 4h14v11l-5 5H5V4Zm9 16v-5h5',
+  webcall: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4',
+  next: 'M5 12h14m-6-6 6 6-6 6',
   back: 'M19 12H5m6-6-6 6 6 6',
   system: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5v-9Z',
 }
@@ -68,11 +70,11 @@ export interface Lead {
 export interface User { id: string; name: string; role: 'counsellor' | 'lead' | 'manager' }
 
 /** One line that says what this student needs next. */
-export function Need({ l }: { l: Lead }) {
-  if (l.waiting_since) return <span className="need reply">Waiting {ago(l.waiting_since)} for a reply</span>
+export function Need({ l, short }: { l: Lead; short?: boolean }) {
+  if (l.waiting_since) return <span className="need reply">Waiting {ago(l.waiting_since)}{!short && ' for a reply'}</span>
   if (l.next_action_at && !['admitted', 'lost'].includes(l.stage)) {
     const late = l.next_action_at < Date.now()
     return <span className={'need ' + (late ? 'late' : '')}>{l.next_action} · {late ? `${ago(l.next_action_at)} late` : day(l.next_action_at)}</span>
   }
-  return l.stage === 'new' ? <span className="need fresh">New, not contacted yet</span> : <span className="need quiet">Nothing due</span>
+  return l.stage === 'new' ? <span className="need fresh">{short ? 'Say hello' : 'New, not contacted yet'}</span> : <span className="need quiet">Nothing due</span>
 }

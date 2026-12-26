@@ -3,9 +3,9 @@ import { api, enrol, onLocked, outside } from './api.ts'
 import { Board, Report, Students, Today, WalkIn } from './pages.tsx'
 import { Security } from './security.tsx'
 import { Student } from './student.tsx'
-import { Icon, type User } from './ui.tsx'
+import { CH, Icon, STAGES, type User } from './ui.tsx'
 
-interface Me { user: User; gate: string; ip: string; device: string | null; reviewer: boolean; demo: boolean }
+interface Me { user: User; gate: string; ip: string; device: string | null; reviewer: boolean; demo: boolean; simulated: string[] }
 const ROLE = { counsellor: 'Counsellor', lead: 'Team lead', manager: 'Manager' }
 
 export function Staff() {
@@ -118,14 +118,14 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
       </header>
       {me.demo && (
         <div className="demo">
-          <span><b>Demo.</b> {me.reviewer ? 'A reviewer code let this device in.' : 'You are on an allowed network.'} WhatsApp, SMS, calls, email and video are simulated.</span>
+          <span><b>Demo.</b> {me.reviewer ? 'A reviewer code let this device in.' : 'You are on an allowed network.'} Simulated for now: {me.simulated.map((c) => (c === 'call' ? 'phone calls' : CH[c])).join(', ')}.</span>
           <button onClick={() => { outside.set(true); void refresh() }}>Pretend I left the office</button>
         </div>
       )}
       <main className="page">
         {page === 'today' && <Today me={me.user} />}
         {page === 'pipeline' && <Board />}
-        {page === 'students' && <Students me={me.user} />}
+        {page === 'students' && <Students me={me.user} stage={(STAGES as readonly string[]).includes(id) ? id : ''} />}
         {page === 'student' && id && <Student key={id} id={id} me={me.user} demo={me.demo} from={from} />}
         {page === 'report' && me.user.role !== 'counsellor' && <Report />}
         {page === 'security' && me.user.role === 'manager' && <Security />}

@@ -7,6 +7,13 @@ export interface Env {
   GATEWAY_SECRET: string
   REVIEWER_CODE?: string
   DEMO_MODE?: string
+  EMAIL_SCRIPT_URL?: string
+  EMAIL_SCRIPT_SECRET?: string
+  WHATSAPP_TOKEN?: string
+  WHATSAPP_PHONE_ID?: string
+  WHATSAPP_APP_SECRET?: string
+  WHATSAPP_VERIFY_TOKEN?: string
+  WHATSAPP_API?: string
 }
 export type Role = 'counsellor' | 'lead' | 'manager'
 export interface User { id: string; name: string; email: string; role: Role; team_id: string | null }

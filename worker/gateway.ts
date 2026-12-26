@@ -1,10 +1,11 @@
 import { randomId, type Vault } from './crypto.ts'
 import type { Env } from './env.ts'
+import { emailReady, sendEmail, sendWhatsApp, whatsappReady } from './providers.ts'
 import { maskEmail, maskPhone, normalEmail, normalPhone } from './privacy.ts'
 
 /*
  * The one gateway. Every message on every channel enters through receive() and leaves through send().
- * To connect a real provider, write an adapter with the same shape and list it in `adapters`.
+ * A channel with no provider connected uses the simulator. To add a provider, write its call in providers.ts and pick it in adapter().
  */
 export const CHANNELS = ['call', 'whatsapp', 'sms', 'email', 'webchat', 'video', 'walkin'] as const
 export type Channel = (typeof CHANNELS)[number]
@@ -16,16 +17,20 @@ interface Adapter {
   deliver(to: string, body: string): Promise<{ status: string; meta?: Record<string, unknown> }>
 }
 const simulator = (status: string): Adapter => ({ simulated: true, deliver: async () => ({ status }) })
+const real = (deliver: Adapter['deliver']): Adapter => ({ simulated: false, deliver })
 
-export const adapters: Record<Channel, Adapter> = {
-  webchat: { simulated: false, deliver: async () => ({ status: 'delivered' }) },
-  walkin: { simulated: false, deliver: async () => ({ status: 'recorded' }) },
-  whatsapp: simulator('delivered'),
-  sms: simulator('delivered'),
-  email: simulator('sent'),
-  call: simulator('connected'),
-  video: simulator('invite sent'),
+export function adapter(env: Env, channel: Channel): Adapter {
+  switch (channel) {
+    case 'webchat': return real(async () => ({ status: 'delivered' }))
+    case 'walkin': return real(async () => ({ status: 'recorded' }))
+    case 'video': return real(async () => ({ status: 'live in the browser' })) // see calls.ts
+    case 'email': return emailReady(env) ? real((to, body) => sendEmail(env, to, body)) : simulator('sent')
+    case 'whatsapp': return whatsappReady(env) ? real((to, body) => sendWhatsApp(env, to, body)) : simulator('delivered')
+    case 'sms': return simulator('delivered')
+    case 'call': return simulator('connected') // to a phone number. Browser voice calls are real, see calls.ts
+  }
 }
+export const simulatedChannels = (env: Env) => CHANNELS.filter((c) => adapter(env, c).simulated)
 
 export interface NewEvent {
   leadId: string; channel: Channel | 'note' | 'system'; direction: 'in' | 'out' | 'internal'; body: string
@@ -101,7 +106,7 @@ export async function receive(env: Env, v: Vault, m: { channel: Channel; contact
 }
 
 export async function send(env: Env, v: Vault, m: { leadId: string; channel: Channel; body: string; userId: string; meta?: Record<string, unknown> }) {
-  const lead = await env.DB.prepare('SELECT phone_enc,email_enc FROM leads WHERE id=?').bind(m.leadId).first<{ phone_enc: string | null; email_enc: string | null }>()
+  const lead = await env.DB.prepare('SELECT phone_enc,email_enc,synthetic FROM leads WHERE id=?').bind(m.leadId).first<{ phone_enc: string | null; email_enc: string | null; synthetic: number }>()
   if (!lead) return { error: 'Student not found' }
   let to = ''
   let chatId: string | undefined
@@ -110,12 +115,19 @@ export async function send(env: Env, v: Vault, m: { leadId: string; channel: Cha
     if (!chat) return { error: 'This student has not opened web chat yet' }
     chatId = chat.id
   } else {
-    const sealed = m.channel === 'email' || (m.channel === 'video' && !lead.phone_enc) ? lead.email_enc : lead.phone_enc
+    const sealed = m.channel === 'email' ? lead.email_enc : lead.phone_enc
     if (!sealed) return { error: m.channel === 'email' ? 'No email saved for this student' : 'No phone number saved for this student' }
     to = await v.open(sealed)
   }
-  const a = adapters[m.channel]
-  const res = await a.deliver(to, m.body)
+  // An invented student's number could belong to a real person, so nothing real is ever sent to one.
+  const a = lead.synthetic && m.channel !== 'webchat' ? simulator('delivered') : adapter(env, m.channel)
+  let res
+  try {
+    res = await a.deliver(to, m.body)
+  } catch (e) {
+    console.error(m.channel, (e as Error).message)
+    return { error: m.channel === 'whatsapp' ? 'WhatsApp did not accept this message. The student may need to write to us first.' : 'This message was not sent. Please try again.', failed: true }
+  }
   await addEvent(env, v, { ...m, direction: 'out', chatId, simulated: a.simulated, meta: { ...m.meta, ...res.meta, status: res.status } })
   return { status: res.status, simulated: a.simulated }
 }

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/privacy.test.ts",
     "test:api": "node --test test/api.test.ts",
+    "test:channels": "node --test test/channels.test.ts",
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {

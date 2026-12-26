@@ -77,7 +77,7 @@ for (let i = 0; i < 64; i++) {
     course, city: pick(cities), source, stage, owner_id: owner[0], team_id: owner[3],
     next_action: follow ? pick(['Call about fees', 'Send the application form', 'Confirm campus visit', 'Check documents']) : null,
     next_action_at: follow ? now + Math.floor((rnd() * 5 - 1) * 24 * HOUR) : null,
-    waiting_since: waiting ? lastIn : null, consent_at: created, consent_by: 'Student, synthetic data', created_at: created,
+    waiting_since: waiting ? lastIn : null, consent_at: created, consent_by: 'Student, synthetic data', synthetic: 1, created_at: created,
   })
   let n = 0
   const ev = async (channel: string, direction: string, body: string, at: number, user: string | null = null, meta = {}) =>

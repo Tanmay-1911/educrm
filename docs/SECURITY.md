@@ -15,8 +15,13 @@
 
 **DPDP Act:** consent is recorded with its date and who gave it. Under-18s need a parent or guardian's name. Data is used for admission contact only. A real launch still needs a privacy notice, verified guardian consent, a deletion and correction process, a retention period and a breach plan.
 
+**Live calls:** sound and picture go directly between the two browsers, encrypted, and are not recorded or stored. Only the time, length and result are saved. Because the link is direct, each browser can learn the other's internet address. A relay server would hide it.
+
+**Email and WhatsApp, when connected:** the contact is decrypted on the server only at the moment of sending. Google or Meta then handles that message under its own terms. The Gmail script reads only mail sent to its `+educrm` address.
+
 ## What this does not stop
 
+- **A number spoken or shown during a live call.** Software cannot reliably stop that. The call itself is logged.
 - **A photo of the screen.** Masking limits what a photo can show, and the watermark shows who took it.
 - **A determined person with full control of the computer.** Copy and print blocking runs in the browser and can be bypassed, so it is a deterrent. The masking happens on the server and cannot be bypassed that way.
 - **A hacked office computer or a fake office address through office remote access.** For a real office, add managed devices with company certificates.
@@ -28,4 +33,4 @@ The live link has `DEMO_MODE` on. A reviewer code approves the judge's device an
 
 ## Tested
 
-Automated tests confirm that these fail: an unregistered device, a pending or blocked device, a device outside the network, a stolen cookie, a replayed or altered request, a counsellor opening another's student, a manager page opened by others, a forged webhook, and opening more than 40 students.
+Automated tests confirm that these fail: an unregistered device, a pending or blocked device, a device outside the network, a stolen cookie, a replayed or altered request, a counsellor opening another's student, a manager page opened by others, a forged webhook (gateway, email and WhatsApp), another student answering a call, and opening more than 40 students.
