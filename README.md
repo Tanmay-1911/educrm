@@ -14,7 +14,7 @@ Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 | Cost per user sheet | [docs/cost-per-user.xlsx](docs/cost-per-user.xlsx) |
 | Tech stack brief | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 
-**Cost: ₹0 per counsellor seat a month for 20 seats**, on Cloudflare's free plan. Call and message charges are not included and are listed separately in the sheet. `node scripts/measure-cost.ts` repeats the measurement behind it.
+**Cost: ₹0 per counsellor seat a month for 20 seats**, on Cloudflare's free plan. At the heavy use we assumed, the free database fills in about 10 months. After that it is about ₹23 a seat before GST. Call and message charges are not included and are listed separately in the sheet. `node scripts/measure-cost.ts` repeats the measurement behind it.
 
 ## What is real and what is simulated
 
