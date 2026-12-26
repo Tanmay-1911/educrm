@@ -1,0 +1,140 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { api, enrol, onLocked, outside } from './api.ts'
+import { Board, Report, Students, Today, WalkIn } from './pages.tsx'
+import { Security } from './security.tsx'
+import { Student } from './student.tsx'
+import type { User } from './ui.tsx'
+
+interface Me { user: User; gate: string; ip: string; device: string | null; reviewer: boolean; demo: boolean }
+const ROLE = { counsellor: 'Counsellor', lead: 'Team lead', manager: 'Manager' }
+
+export function Staff() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined)
+  const refresh = useCallback(() => api<Me>('/me').then(setMe, (e) => setMe(e.status === 401 ? null : (m) => m ?? null)), [])
+  useEffect(() => { onLocked.run = () => void refresh(); void refresh() }, [refresh])
+  if (me === undefined) return null
+  if (!me) return <Login done={refresh} />
+  if (me.gate !== 'ok') return <Locked me={me} refresh={refresh} />
+  return <Shell me={me} refresh={refresh} />
+}
+
+function Login({ done }: { done: () => Promise<void> }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    setBusy(true)
+    try { await api('/login', 'POST', { email: f.get('email'), password: f.get('password') }); await done() }
+    catch (x) { setError((x as Error).message) }
+    setBusy(false)
+  }
+  return (
+    <main className="door">
+      <form className="door-card" onSubmit={submit}>
+        <img src="/icon.svg" alt="" width="44" />
+        <h1>Sign in to EduCRM</h1>
+        <label>Work email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
+        <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <p className="muted small">Are you a student? <a href="/apply">Ask about a course</a></p>
+      </form>
+    </main>
+  )
+}
+
+function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function register(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    setBusy(true)
+    try { await enrol(String(f.get('label')), String(f.get('code') ?? '')); await refresh() }
+    catch (x) { setError((x as Error).message) }
+    setBusy(false)
+  }
+  const deviceOk = me.gate === 'network'
+  const title = { unregistered: 'This device is not registered', pending: 'Waiting for a manager to approve this device', revoked: 'This device has been blocked', network: 'You are outside the office network' }[me.gate]
+  return (
+    <main className="door">
+      <div className="door-card wide">
+        <h1>{title}</h1>
+        <p>Your password is right, but student data opens only on an office device, on the office network. This attempt was logged.</p>
+        <ul className="checks">
+          <li className="yes">Signed in as {me.user.name}</li>
+          <li className={deviceOk ? 'yes' : 'no'}>{deviceOk ? `Registered device: ${me.device}` : 'Registered office device'}</li>
+          <li className={deviceOk ? 'no' : 'wait'}>{deviceOk ? 'Office network' : 'Office network is checked next'}</li>
+        </ul>
+        {me.gate === 'unregistered' && (
+          <form onSubmit={register}>
+            <label>Name this device<input name="label" required maxLength={60} placeholder="Front desk laptop 3" /></label>
+            {me.demo && <label>Reviewer code <span className="muted">(judges only, leave empty otherwise)</span><input name="code" autoComplete="off" /></label>}
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>Register this device</button>
+          </form>
+        )}
+        {me.gate === 'pending' && <button className="primary" onClick={() => void refresh()}>Check again</button>}
+        {me.gate === 'network' && outside.get() && <button className="primary" onClick={() => { outside.set(false); void refresh() }}>Go back inside the office</button>}
+        {me.gate === 'network' && !outside.get() && <p className="muted">Your address is {me.ip}. A manager can add it under Security.</p>}
+        <button className="link" onClick={() => void api('/logout', 'POST').finally(refresh)}>Sign out</button>
+      </div>
+    </main>
+  )
+}
+
+function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
+  const [hash, setHash] = useState(location.hash.slice(2) || 'today')
+  const [adding, setAdding] = useState(false)
+  useEffect(() => {
+    const go = () => { setHash(location.hash.slice(2) || 'today'); window.scrollTo(0, 0) }
+    // A camera can still photograph a screen. These stop the easy routes and leave a record.
+    const stop = (e: Event) => {
+      if ((e.target as HTMLElement)?.closest?.('input,textarea')) return
+      e.preventDefault()
+      void api('/crm/screen-event', 'POST', { kind: 'copy' }).catch(() => {})
+    }
+    const print = () => void api('/crm/screen-event', 'POST', { kind: 'print' }).catch(() => {})
+    addEventListener('hashchange', go)
+    document.addEventListener('copy', stop)
+    addEventListener('beforeprint', print)
+    return () => { removeEventListener('hashchange', go); document.removeEventListener('copy', stop); removeEventListener('beforeprint', print) }
+  }, [])
+  const [page, id] = hash.split('/')
+  const nav = [['today', 'Today'], ['pipeline', 'Pipeline'], ['students', 'Students'], ...(me.user.role !== 'counsellor' ? [['report', 'Team']] : []), ...(me.user.role === 'manager' ? [['security', 'Security']] : [])]
+  return (
+    <div className="app">
+      <Watermark text={`${me.user.name} · ${me.device}`} />
+      <header className="top">
+        <a className="brand" href="#/today"><img src="/icon.svg" alt="" width="26" />EduCRM</a>
+        <nav>{nav.map(([k, t]) => <a key={k} href={'#/' + k} aria-current={page === k || (page === 'student' && k === 'students') ? 'page' : undefined}>{t}</a>)}</nav>
+        <button className="primary" onClick={() => setAdding(true)}>Add walk-in</button>
+        <div className="who"><b>{me.user.name}</b><span>{ROLE[me.user.role]}</span></div>
+        <button className="link" onClick={() => void api('/logout', 'POST').finally(refresh)}>Sign out</button>
+      </header>
+      {me.demo && (
+        <div className="demo">
+          <span><b>Demo.</b> {me.reviewer ? 'A reviewer code let this device in.' : 'You are on an allowed network.'} WhatsApp, SMS, calls, email and video are simulated.</span>
+          <button onClick={() => { outside.set(true); void refresh() }}>Pretend I left the office</button>
+        </div>
+      )}
+      <main className="page">
+        {page === 'today' && <Today me={me.user} />}
+        {page === 'pipeline' && <Board />}
+        {page === 'students' && <Students />}
+        {page === 'student' && id && <Student key={id} id={id} me={me.user} demo={me.demo} />}
+        {page === 'report' && me.user.role !== 'counsellor' && <Report />}
+        {page === 'security' && me.user.role === 'manager' && <Security />}
+      </main>
+      {adding && <WalkIn close={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+function Watermark({ text }: { text: string }) {
+  const stamp = new Date().toLocaleDateString('en-IN')
+  const safe = `${text} · ${stamp}`.replace(/[<>&"']/g, '')
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='190'><text x='10' y='150' transform='rotate(-18 10 150)' font-family='sans-serif' font-size='14' fill='#0d4a45'>${safe}</text></svg>`
+  return <div className="watermark" aria-hidden="true" style={{ backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }} />
+}

@@ -1,0 +1,75 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { api } from './api.ts'
+
+export const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost'] as const
+export const COURSES = ['BBA', 'MBA', 'B.Tech CSE', 'BCA', 'B.Com', 'BA Design', 'Not decided']
+export const CH: Record<string, string> = {
+  call: 'Call', whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email', webchat: 'Web chat', video: 'Video', walkin: 'Walk-in', website: 'Website form', note: 'Note', system: 'EduCRM',
+}
+const PATHS: Record<string, string> = {
+  call: 'M6 3h4l2 5-2.5 1.5a11 11 0 0 0 5 5L16 12l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2Z',
+  whatsapp: 'M4 20l1.4-4A8 8 0 1 1 8.5 19L4 20ZM9 9c0 3.5 2.5 6 6 6',
+  sms: 'M4 5h16v11H9l-5 4V5Zm4 5.5h.01M12 10.5h.01M16 10.5h.01',
+  email: 'M3 6h18v12H3V6Zm0 1 9 6 9-6',
+  webchat: 'M3 5h18v12H3V5Zm6 16h6M12 17v4',
+  website: 'M5 3h14v18H5V3Zm3 5h8M8 12h8M8 16h5',
+  video: 'M3 7h12v10H3V7Zm12 4 6-3v8l-6-3',
+  walkin: 'M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 0v7m0-5-4 3m4-3 4 3m-4 2-3 7m3-7 3 7',
+  note: 'M5 4h14v11l-5 5H5V4Zm9 16v-5h5',
+  system: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5v-9Z',
+}
+export const Icon = ({ name }: { name: string }) => (
+  <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name] ?? PATHS.note} /></svg>
+)
+export const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+export function ago(t: number) {
+  const m = Math.round((Date.now() - t) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min`
+  if (m < 48 * 60) return `${Math.round(m / 60)} h`
+  return `${Math.round(m / 1440)} days`
+}
+export const when = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+export const day = (t: number) => new Date(t).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+
+/** Loads data, and optionally refreshes it quietly while the tab is visible. */
+export function useApi<T = any>(path: string | null, every = 0) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(async (quiet = false) => {
+    if (!path) return
+    try {
+      setData(await api<T>(quiet && path.startsWith('/crm/leads/') ? path + '?refresh=1' : path))
+      setError('')
+    } catch (e) {
+      if (!quiet) setError((e as Error).message)
+    }
+  }, [path])
+  useEffect(() => { setData(null); void load() }, [load])
+  useEffect(() => {
+    if (!every) return
+    const t = setInterval(() => { if (!document.hidden) void load(true) }, every)
+    return () => clearInterval(t)
+  }, [every, load])
+  return { data, error, reload: () => load(true) }
+}
+export const State = ({ error, children }: { error: string; children?: ReactNode }) =>
+  error ? <p className="error" role="alert">{error}</p> : <p className="muted pad">{children ?? 'Loading…'}</p>
+
+export interface Lead {
+  id: string; name: string; phone: string | null; email: string | null; course: string; city: string; source: string; stage: string
+  owner_id: string; owner: string; next_action: string | null; next_action_at: number | null; waiting_since: number | null
+  created_at: number; consent_at: number | null; consent_by: string | null; why?: string
+}
+export interface User { id: string; name: string; role: 'counsellor' | 'lead' | 'manager' }
+
+/** One line that says what this student needs next. */
+export function Need({ l }: { l: Lead }) {
+  if (l.waiting_since) return <span className="need reply">Waiting {ago(l.waiting_since)} for a reply</span>
+  if (l.next_action_at && !['admitted', 'lost'].includes(l.stage)) {
+    const late = l.next_action_at < Date.now()
+    return <span className={'need ' + (late ? 'late' : '')}>{l.next_action} · {late ? `${ago(l.next_action_at)} late` : day(l.next_action_at)}</span>
+  }
+  return l.stage === 'new' ? <span className="need fresh">New, not contacted yet</span> : <span className="need quiet">Nothing due</span>
+}
