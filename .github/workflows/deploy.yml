@@ -65,6 +65,11 @@ jobs:
           node -e 'const o={};for(const k of ["EMAIL_SCRIPT_URL","EMAIL_SCRIPT_SECRET","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_APP_SECRET","WHATSAPP_VERIFY_TOKEN"])if(process.env[k])o[k]=process.env[k].trim();console.error("Saved keys: "+(Object.keys(o).join(", ")||"none"));require("fs").writeFileSync("/tmp/channels.json",JSON.stringify(o))'
           if [ "$(cat /tmp/channels.json)" != "{}" ]; then npx wrangler secret bulk /tmp/channels.json; fi
           rm -f /tmp/channels.json
+          if [ -n "$EMAIL_SCRIPT_URL" ]; then
+            # An unsigned request must be refused by the script itself, which also shows that EduCRM can reach it.
+            R=$(curl -sL -H 'content-type: application/json' -d '{}' "$EMAIL_SCRIPT_URL" | head -c 200 || true)
+            case "$R" in '{"ok":false}') echo "Gmail script: reachable, refuses unsigned requests" ;; *) echo "::warning::Gmail script did not answer as expected. Check the web app URL and that access is Anyone." ;; esac
+          fi
       - name: Check the live app
         env:
           URL: ${{ steps.live.outputs.url }}
