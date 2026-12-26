@@ -70,6 +70,11 @@ jobs:
             R=$(curl -sL -H 'content-type: application/json' -d '{}' "$EMAIL_SCRIPT_URL" | head -c 200 || true)
             case "$R" in '{"ok":false}') echo "Gmail script: reachable, refuses unsigned requests" ;; *) echo "::warning::Gmail script did not answer as expected. Check the web app URL and that access is Anyone." ;; esac
           fi
+          if [ -n "$WHATSAPP_TOKEN" ] && [ -n "$WHATSAPP_PHONE_ID" ]; then
+            # Asks Meta about the number without sending anything. Only the answer's status is printed.
+            S=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf %s "$WHATSAPP_TOKEN" | tr -d '[:space:]')" | curl -s -m 20 -o /dev/null -w '%{http_code}' -K - "https://graph.facebook.com/v25.0/$(printf %s "$WHATSAPP_PHONE_ID" | tr -d '[:space:]')?fields=id" || true)
+            if [ "$S" = 200 ]; then echo "WhatsApp keys: accepted by Meta"; else echo "::warning::Meta refused the WhatsApp keys ($S). The token may have expired, or the phone number ID is wrong."; fi
+          fi
       - name: Check the live app
         env:
           URL: ${{ steps.live.outputs.url }}
@@ -77,7 +82,7 @@ jobs:
         run: |
           sleep 10
           code() { curl -sS -m 20 -o /dev/null -w '%{http_code}' "$@"; }
-          echo "Home page: $(code "$URL/")   Student page: $(code "$URL/apply")   Not signed in: $(code "$URL/api/me")"
+          echo "Home page: $(code "$URL/")   Student page: $(code "$URL/apply")   Privacy page: $(code -L "$URL/privacy")   Not signed in: $(code "$URL/api/me")"
           BODY=$(node -e 'console.log(JSON.stringify({email:"kabir@educrm.example",password:process.env.DEMO_PASSWORD}))')
           JAR=$(mktemp)
           for i in 1 2 3; do S=$(code -c "$JAR" -H 'content-type: application/json' -d "$BODY" "$URL/api/login"); echo "Sign in $i: $S"; test "$S" = 200; done

@@ -20,5 +20,6 @@ Students write to `youraddress+educrm@gmail.com`. New mail reaches EduCRM within
 3. Add GitHub secrets: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` (the Phone number ID), `WHATSAPP_APP_SECRET` (App settings, Basic) and `WHATSAPP_VERIFY_TOKEN` (a random word you make up). Deploy.
 4. Under **Configuration**, set the webhook to `https://<your app>/api/hooks/whatsapp` with the same verify token, and subscribe to `messages`.
 5. Send the test number a WhatsApp message. It appears in EduCRM, and you can reply for 24 hours.
+6. If real messages do not arrive, publish the app. Meta asks for an icon, a privacy policy address (`https://<your app>/privacy`) and a data deletion address (`https://<your app>/privacy#delete`).
 
 The first token Meta shows expires quickly. For one that lasts, make a system user token in Meta Business settings.
