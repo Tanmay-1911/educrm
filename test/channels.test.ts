@@ -78,6 +78,12 @@ test('WhatsApp: Meta can verify the address, a signed message arrives once, and 
   assert.deepEqual((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Hi' })).json, { status: 'sent', simulated: false })
   const sent = got.at(-1)!
   assert.equal(sent.url, '/111/messages'); assert.equal(sent.auth, 'Bearer test-token'); assert.equal(sent.body.to, '919812300001'); assert.equal(sent.body.text.body, 'Hi')
+  const wa = async () => (await m('/crm/leads/' + id)).json.events.find((e: any) => e.channel === 'whatsapp' && e.direction === 'out').meta
+  const status = (status: string, errors?: unknown) => metaPost(JSON.stringify({ entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.1', status, errors }] } }] }] }))
+  await status('read'); await status('delivered')
+  assert.equal((await wa()).status, 'read', 'a late report does not undo a newer one')
+  await status('failed', [{ code: 131026 }])
+  assert.deepEqual([(await wa()).status, (await wa()).code], ['failed', 131026])
   refuse = true
   const failed = await m(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Not delivered' })
   refuse = false

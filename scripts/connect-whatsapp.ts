@@ -13,6 +13,9 @@ async function ask(what: string, path: string, key: string, form?: Record<string
 
 for (const k of ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_ID', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN']) if (!env(k)) console.log(`::warning::${k} is not saved`)
 await ask('number', env('WHATSAPP_PHONE_ID') + '?fields=id', token)
+// Says in Meta's own words whether anything stops this number from sending.
+const state = await ask('sending state', env('WHATSAPP_PHONE_ID') + '?fields=status,name_status,code_verification_status,quality_rating,account_mode,health_status', token)
+if (state) console.log('WhatsApp state: ' + JSON.stringify({ ...state, id: undefined }))
 const info = await ask('app secret', 'debug_token?input_token=' + encodeURIComponent(token), appKey)
 if (info) console.log(`WhatsApp token: valid ${info.data?.is_valid}, right app ${info.data?.app_id === appId}, expires ${info.data?.expires_at ? new Date(info.data.expires_at * 1000).toISOString() : 'never'}, may ${(info.data?.scopes ?? []).join(' ')}`)
 // Meta calls the address back at once, so the new keys must already be live there.

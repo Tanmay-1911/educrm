@@ -14,7 +14,7 @@ export const isChannel = (x: string): x is Channel => (CHANNELS as readonly stri
 interface Adapter {
   simulated: boolean
   /** `to` is the full contact. It exists only here, on the server, for the moment of sending. */
-  deliver(to: string, body: string): Promise<{ status: string; meta?: Record<string, unknown> }>
+  deliver(to: string, body: string): Promise<{ status: string; externalId?: string; meta?: Record<string, unknown> }>
 }
 const simulator = (status: string): Adapter => ({ simulated: true, deliver: async () => ({ status }) })
 const real = (deliver: Adapter['deliver']): Adapter => ({ simulated: false, deliver })
@@ -105,6 +105,14 @@ export async function receive(env: Env, v: Vault, m: { channel: Channel; contact
   return { leadId: lead.id, isNew: lead.isNew, duplicate: !fresh }
 }
 
+/** Saves a provider's delivery report on the message it is about, and tells open screens. */
+export async function report(env: Env, r: { externalId: string; status: string; step: number; code: number | null }) {
+  const row = await env.DB.prepare(
+    "UPDATE events SET meta=json_set(meta,'$.status',?,'$.step',?,'$.code',?) WHERE external_id=? AND COALESCE(json_extract(meta,'$.step'),0)<? RETURNING lead_id",
+  ).bind(r.status, r.step, r.code, r.externalId, r.step).first<{ lead_id: string }>()
+  if (row) await env.DB.prepare('UPDATE leads SET v=v+1 WHERE id=?').bind(row.lead_id).run()
+}
+
 export async function send(env: Env, v: Vault, m: { leadId: string; channel: Channel; body: string; userId: string; meta?: Record<string, unknown> }) {
   const lead = await env.DB.prepare('SELECT phone_enc,email_enc,synthetic FROM leads WHERE id=?').bind(m.leadId).first<{ phone_enc: string | null; email_enc: string | null; synthetic: number }>()
   if (!lead) return { error: 'Student not found' }
@@ -128,6 +136,6 @@ export async function send(env: Env, v: Vault, m: { leadId: string; channel: Cha
     console.error(m.channel, (e as Error).message)
     return { error: m.channel === 'whatsapp' ? 'WhatsApp did not accept this message. The student may need to write to us first.' : 'This message was not sent. Please try again.', failed: true }
   }
-  await addEvent(env, v, { ...m, direction: 'out', chatId, simulated: a.simulated, meta: { ...m.meta, ...res.meta, status: res.status } })
+  await addEvent(env, v, { ...m, direction: 'out', chatId, externalId: res.externalId, simulated: a.simulated, meta: { ...m.meta, ...res.meta, status: res.status } })
   return { status: res.status, simulated: a.simulated }
 }

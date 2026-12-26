@@ -4,9 +4,23 @@ import { LiveCall } from './call.tsx'
 import { Back, LATE_MS } from './queue.tsx'
 import { ago, Avatar, cap, CH, day, Icon, STAGES, State, useApi, when, type Lead, type User } from './ui.tsx'
 
-interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; form?: boolean }; simulated: number; created_at: number; by: string | null }
+interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; code?: number | null; form?: boolean }; simulated: number; created_at: number; by: string | null }
 interface Data { lead: Lead; events: Ev[]; can: { webchat: boolean; live: boolean; email: boolean; phone: boolean }; simulated: string[] }
 const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'note']
+
+const WHY: Record<number, string> = {
+  131026: 'This number can’t receive it. WhatsApp may be missing or out of date',
+  131037: 'Meta has not approved our business name yet',
+  131042: 'Meta wants billing details first',
+  131047: 'More than 24 hours since the student wrote',
+  131049: 'Meta limited messages to this person. Try again tomorrow',
+  130497: 'Meta does not let our account message this country',
+}
+/** What WhatsApp says happened to a message we sent. */
+function Delivery({ status, code }: { status?: string; code?: number | null }) {
+  if (status !== 'failed') return <>{cap(status ?? 'sent')}</>
+  return <b className="hot">Not delivered. {(code && WHY[code]) || `Meta error ${code ?? 'unknown'}`}</b>
+}
 
 export function Student({ id, me, demo, from }: { id: string; me: User; demo: boolean; from: string }) {
   const { data, error, reload } = useApi<Data>('/crm/leads/' + id, id)
@@ -71,7 +85,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
             <li key={e.id} className={`${e.direction} ${e.channel} c-${e.channel}`}>
               <span className="dot"><Icon name={e.channel} /></span>
               <div>
-                <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}</small>
+                <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}{!e.simulated && e.channel === 'whatsapp' && e.direction === 'out' && <> · <Delivery {...e.meta} /></>}</small>
                 <p>{e.body}</p>
               </div>
             </li>

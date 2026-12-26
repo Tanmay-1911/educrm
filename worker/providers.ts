@@ -28,8 +28,9 @@ export async function sendWhatsApp(env: Env, to: string, body: string) {
   })
   const j = (await r.json().catch(() => null)) as { messages?: { id: string }[]; error?: { code?: number } } | null
   if (!r.ok || !j?.messages?.[0]) throw new Error(`WhatsApp answered ${r.status}, code ${j?.error?.code ?? 'none'}`)
-  return { status: 'sent' }
+  return { status: 'sent', externalId: sentId(j.messages[0].id) }
 }
+const sentId = (id: string) => `whatsapp-out:${id}`
 
 /** Meta signs each webhook with the app secret, in hex. */
 export async function whatsappSigned(secret: string, raw: string, header: string) {
@@ -37,6 +38,18 @@ export async function whatsappSigned(secret: string, raw: string, header: string
   if (!hex) return false
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
   return crypto.subtle.verify('HMAC', key, Uint8Array.from(hex.match(/../g)!, (h) => parseInt(h, 16)), enc.encode(raw))
+}
+
+/** Meta also reports what happened to each message we sent: sent, delivered, read or failed. */
+const STEPS = ['sent', 'delivered', 'read', 'failed']
+export function whatsappReports(payload: any) {
+  const out: { externalId: string; status: string; step: number; code: number | null }[] = []
+  for (const entry of payload?.entry ?? []) for (const change of entry?.changes ?? []) for (const s of change?.value?.statuses ?? []) {
+    const step = STEPS.indexOf(s?.status)
+    // "sent" is what we already saved. A message that was read is never shown as less than that.
+    if (typeof s?.id === 'string' && step > 0) out.push({ externalId: sentId(s.id), status: s.status, step, code: Number(s.errors?.[0]?.code) || null })
+  }
+  return out
 }
 
 export function whatsappMessages(payload: any) {

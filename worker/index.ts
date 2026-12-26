@@ -4,10 +4,10 @@ import { allow, clientIp, COOKIE, loadSession, log, logAs, scope } from './acces
 import { hashPassword, hmacVerify, randomId, safeEqual, sha256, vault } from './crypto.ts'
 import { DAY, demo, MIN, type App, type User } from './env.ts'
 import { answerCall, crmCalls, ringingFor } from './calls.ts'
-import { addEvent, adapter, isChannel, receive, resolveLead, send, simulatedChannels } from './gateway.ts'
+import { addEvent, adapter, isChannel, receive, report, resolveLead, send, simulatedChannels } from './gateway.ts'
 import { validCidr } from './network.ts'
 import { maskEmail, normalEmail, normalPhone, redact } from './privacy.ts'
-import { whatsappMessages, whatsappSigned } from './providers.ts'
+import { whatsappMessages, whatsappReports, whatsappSigned } from './providers.ts'
 
 const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost']
 const PAGE = 20
@@ -550,7 +550,9 @@ app.post('/api/hooks/whatsapp', async (c) => {
     await log(c.env, { ip: clientIp(c) }, 'gateway', 'blocked', 'Bad WhatsApp signature')
     return c.json({ error: 'Bad signature' }, 401)
   }
-  for (const m of whatsappMessages(JSON.parse(raw))) {
+  const payload = JSON.parse(raw)
+  for (const r of whatsappReports(payload)) await report(c.env, r)
+  for (const m of whatsappMessages(payload)) {
     await receive(c.env, c.get('vault'), { channel: 'whatsapp', body: m.body.slice(0, 4000), externalId: `whatsapp:${m.id}`, contact: { name: m.name.slice(0, 80), phone: m.phone } })
   }
   return c.json({ ok: true })

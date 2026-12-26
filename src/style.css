@@ -154,12 +154,14 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff; }
 
 /* Student page: who is waiting, the conversation, the details. */
 .app.full { height: 100vh; height: 100dvh; display: flex; flex-direction: column; } .app.full > .top, .app.full > .demo { flex: none; }
+/* Relative, so text kept for screen readers stays inside its own scrolling column. */
+.queue, .talk, .details, .timeline { position: relative; }
 .inbox { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 290px; }
 .queue { background: var(--card); border-right: 1px solid var(--line); padding: .8rem .7rem 2rem; overflow-y: auto; } .queue section { margin-top: .8rem; } .queue h2 { font-size: .95rem; padding: 0 .5rem .4rem; } .queue > .muted { padding: 1rem .5rem; } .queue .back { margin-left: 0; }
 .qi { display: flex; gap: .65rem; align-items: center; padding: .55rem .5rem; border-radius: 10px; color: var(--ink); text-decoration: none; } .qi:hover { background: var(--bg); } .qi[aria-current] { background: var(--brand-2); }
 .qi-text { flex: 1; min-width: 0; display: grid; line-height: 1.35; } .qi-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .qi-text small { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qi-time { flex: none; font-size: .8rem; font-weight: 600; color: #8a5200; text-align: right; display: grid; justify-items: end; } .qi-time i { color: var(--c); }
-.qi.late { box-shadow: inset 3px 0 0 #c9463c; border-radius: 4px 10px 10px 4px; } .qi.late .qi-time { color: var(--red); } .wait { color: #8a5200; font-weight: 600; } .wait.late { color: var(--red); }
+.qi.late { box-shadow: inset 3px 0 0 #c9463c; border-radius: 0 10px 10px 0; } .qi.late .qi-time { color: var(--red); } .wait { color: #8a5200; font-weight: 600; } .wait.late { color: var(--red); }
 .talk { display: flex; flex-direction: column; padding: .9rem 1.4rem 1.1rem; min-width: 0; min-height: 0; overflow-y: auto; } .talk > * { flex: none; } .talk > .timeline { flex: 1 1 150px; }
 .talk-head { display: flex; align-items: center; gap: .8rem; padding-bottom: .8rem; margin-bottom: .8rem; border-bottom: 1px solid var(--line); } .talk-head h1 { font-size: 1.25rem; margin: 0; } .talk-head .presence { font-size: inherit; }
 .call-box { display: flex; gap: .5rem; margin-left: auto; } .call-box button { display: flex; align-items: center; justify-content: center; gap: .4rem; } .only-small { display: none; }
