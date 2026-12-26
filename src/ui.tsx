@@ -40,7 +40,7 @@ export function useApi<T = any>(path: string | null, every = 0) {
   const load = useCallback(async (quiet = false) => {
     if (!path) return
     try {
-      setData(await api<T>(quiet && path.startsWith('/crm/leads/') ? path + '?refresh=1' : path))
+      setData(await api<T>(quiet ? path + (path.includes('?') ? '&' : '?') + 'refresh=1' : path))
       setError('')
     } catch (e) {
       if (!quiet) setError((e as Error).message)

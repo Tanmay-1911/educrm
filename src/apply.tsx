@@ -42,7 +42,7 @@ export function Apply() {
             <label>Email <span className="muted">(optional)</span><input name="email" type="email" autoComplete="email" /></label>
             <label>City<input name="city" maxLength={60} /></label>
           </div>
-          <label>Course<select name="course">{COURSES.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <label>Course<select name="course" required defaultValue=""><option value="" disabled>Choose a course</option>{COURSES.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>Your question<textarea name="message" rows={3} maxLength={1000} /></label>
           <label className="tick"><input type="checkbox" checked={!adult} onChange={(e) => setAdult(!e.target.checked)} />I am under 18</label>
           {!adult && <label>Parent or guardian who agrees to this<input name="guardian" required maxLength={80} /></label>}

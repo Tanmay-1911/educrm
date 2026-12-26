@@ -74,7 +74,7 @@ export function Students() {
   const [stage, setStage] = useState('')
   const [page, setPage] = useState(0)
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(0) }, 350); return () => clearTimeout(t) }, [q])
-  const { data, error } = useApi<{ leads: Lead[]; total: number; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`)
+  const { data, error } = useApi<{ leads: Lead[]; total: number; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`, 8000)
   return (
     <>
       <h1>Students</h1>

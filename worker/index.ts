@@ -134,6 +134,15 @@ const getLead = (c: any, id: string) => {
   return c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE l.id=? AND ${sc.sql}`).bind(id, ...sc.args).first() as Promise<Record<string, any> | null>
 }
 
+// A screen refreshing itself is not a new view. It is skipped only if the same view was logged in the last ten minutes.
+const logList = async (c: any, detail: string) => {
+  if (c.req.query('refresh') === '1') {
+    const seen = await c.env.DB.prepare("SELECT 1 x FROM audit WHERE user_id=? AND action='view_list' AND at>? AND detail=? LIMIT 1").bind(c.get('s').user.id, Date.now() - 10 * MIN, detail).first()
+    if (seen) return
+  }
+  await logAs(c, 'view_list', 'ok', detail)
+}
+
 crm.get('/today', async (c) => {
   const sc = scope(c.get('s').user)
   const endOfDay = (Math.floor((Date.now() + 19_800_000) / DAY) + 1) * DAY - 19_800_000 // midnight in India
@@ -142,7 +151,7 @@ crm.get('/today', async (c) => {
      ${FROM} WHERE ${sc.sql} AND l.stage NOT IN ('admitted','lost') AND (l.waiting_since IS NOT NULL OR l.next_action_at<? OR l.stage='new')
      ORDER BY CASE WHEN l.waiting_since IS NOT NULL THEN 0 WHEN l.next_action_at<? THEN 1 ELSE 2 END, COALESCE(l.waiting_since,l.next_action_at,l.created_at) LIMIT ${PAGE}`,
   ).bind(endOfDay, ...sc.args, endOfDay, endOfDay).all()
-  await logAs(c, 'view_list', 'ok', `Today, ${rows.results.length} students`)
+  await logList(c, 'Today')
   return c.json({ leads: rows.results })
 })
 
@@ -161,7 +170,7 @@ crm.get('/leads', async (c) => {
     c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE ${where.join(' AND ')} ORDER BY l.created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, page * PAGE),
     c.env.DB.prepare(`SELECT COUNT(*) n FROM leads l WHERE ${where.join(' AND ')}`).bind(...args),
   ])
-  await logAs(c, 'view_list', 'ok', `${rows.results.length} students${phone ? ', phone search' : q ? ', search' : ''}`)
+  await logList(c, `Students, page ${page + 1}${args.includes(stage) && stage ? `, ${stage}` : ''}${phone ? `, phone ending ${phone.slice(-2)}` : q ? `, search: ${redact(q)}` : ''}`)
   return c.json({ leads: rows.results, total: total.results[0].n, page, size: PAGE })
 })
 
@@ -171,7 +180,7 @@ crm.get('/board', async (c) => {
     c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE l.stage=? AND ${sc.sql} ORDER BY COALESCE(l.waiting_since,l.next_action_at,l.created_at) LIMIT 8`).bind(st, ...sc.args),
     c.env.DB.prepare(`SELECT COUNT(*) n FROM leads l WHERE l.stage=? AND ${sc.sql}`).bind(st, ...sc.args),
   ]))
-  await logAs(c, 'view_list', 'ok', 'Pipeline board')
+  await logList(c, 'Pipeline board')
   return c.json({ stages: STAGES.map((stage, i) => ({ stage, leads: res[i * 2].results, total: res[i * 2 + 1].results[0].n })) })
 })
 
