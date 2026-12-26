@@ -55,12 +55,16 @@ jobs:
           node -e 'const v=Object.fromEntries(require("fs").readFileSync(".dev.vars","utf8").trim().split("\n").map(l=>[l.slice(0,l.indexOf("=")),l.slice(l.indexOf("=")+1).replace(/^"|"$/g,"")]));delete v.DEMO_PASSWORD;process.stdout.write(JSON.stringify(v))' | npx wrangler secret bulk
       - name: Connect real channels, if their keys are saved
         env:
+          URL: ${{ steps.live.outputs.url }}
           EMAIL_SCRIPT_URL: ${{ secrets.EMAIL_SCRIPT_URL }}
           EMAIL_SCRIPT_SECRET: ${{ secrets.EMAIL_SCRIPT_SECRET }}
           WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
           WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
+          # Public ids of the Meta app and its WhatsApp account, not keys.
+          WHATSAPP_APP_ID: '1856050555632434'
+          WHATSAPP_ACCOUNT_ID: '1907519280377457'
         run: |
           node -e 'const o={};for(const k of ["EMAIL_SCRIPT_URL","EMAIL_SCRIPT_SECRET","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_APP_SECRET","WHATSAPP_VERIFY_TOKEN"])if(process.env[k])o[k]=process.env[k].trim();console.error("Saved keys: "+(Object.keys(o).join(", ")||"none"));require("fs").writeFileSync("/tmp/channels.json",JSON.stringify(o))'
           if [ "$(cat /tmp/channels.json)" != "{}" ]; then npx wrangler secret bulk /tmp/channels.json; fi
@@ -70,11 +74,7 @@ jobs:
             R=$(curl -sL -H 'content-type: application/json' -d '{}' "$EMAIL_SCRIPT_URL" | head -c 200 || true)
             case "$R" in '{"ok":false}') echo "Gmail script: reachable, refuses unsigned requests" ;; *) echo "::warning::Gmail script did not answer as expected. Check the web app URL and that access is Anyone." ;; esac
           fi
-          if [ -n "$WHATSAPP_TOKEN" ] && [ -n "$WHATSAPP_PHONE_ID" ]; then
-            # Asks Meta about the number without sending anything. Only the answer's status is printed.
-            S=$(printf 'header = "Authorization: Bearer %s"\n' "$(printf %s "$WHATSAPP_TOKEN" | tr -d '[:space:]')" | curl -s -m 20 -o /dev/null -w '%{http_code}' -K - "https://graph.facebook.com/v25.0/$(printf %s "$WHATSAPP_PHONE_ID" | tr -d '[:space:]')?fields=id" || true)
-            if [ "$S" = 200 ]; then echo "WhatsApp keys: accepted by Meta"; else echo "::warning::Meta refused the WhatsApp keys ($S). The token may have expired, or the phone number ID is wrong."; fi
-          fi
+          if [ -n "$WHATSAPP_TOKEN" ]; then APP_URL="$URL" node scripts/connect-whatsapp.ts; fi
       - name: Check the live app
         env:
           URL: ${{ steps.live.outputs.url }}
