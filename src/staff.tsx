@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, enrol, onLocked, outside } from './api.ts'
 import { Board, Report, Students, Today, WalkIn } from './pages.tsx'
 import { Security } from './security.tsx'
 import { Student } from './student.tsx'
-import { CH, Icon, STAGES, type User } from './ui.tsx'
+import { Avatar, CH, Icon, STAGES, type User } from './ui.tsx'
 
 interface Me { user: User; gate: string; ip: string; device: string | null; reviewer: boolean; demo: boolean; simulated: string[] }
 const ROLE = { counsellor: 'Counsellor', lead: 'Team lead', manager: 'Manager' }
@@ -111,10 +111,9 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
       <Watermark text={`${me.user.name} · ${me.device}`} />
       <header className="top">
         <a className="brand" href="#/today"><img src="/icon.svg" alt="" width="26" />EduCRM</a>
-        <nav>{nav.map(([k, t]) => <a key={k} href={'#/' + k} aria-current={page === k || (page === 'student' && k === 'students') ? 'page' : undefined}>{t}</a>)}</nav>
-        <button className="primary" onClick={() => setAdding(true)}>Add walk-in</button>
-        <div className="who"><b>{me.user.name}</b><span>{ROLE[me.user.role]}</span></div>
-        <button className="link" onClick={() => void api('/logout', 'POST').finally(refresh)}>Sign out</button>
+        <nav>{nav.map(([k, t]) => <a key={k} href={'#/' + k} aria-current={page === k || (page === 'student' && k === 'students') ? 'page' : undefined}><Icon name={k} />{t}</a>)}</nav>
+        <button className="primary add" onClick={() => setAdding(true)}><Icon name="plus" />Add walk-in</button>
+        <Profile me={me} signOut={() => void api('/logout', 'POST').finally(refresh)} />
       </header>
       {me.demo && (
         <div className="demo">
@@ -132,6 +131,34 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
       </main>
       {adding && <WalkIn close={() => setAdding(false)} />}
     </div>
+  )
+}
+
+function Profile({ me, signOut }: { me: Me; signOut: () => void }) {
+  const box = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = box.current
+      if (!d?.open || (e instanceof KeyboardEvent ? e.key !== 'Escape' : d.contains(e.target as Node))) return
+      d.open = false
+      if (e instanceof KeyboardEvent) d.querySelector('summary')?.focus()
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close) }
+  }, [])
+  return (
+    <details className="profile" ref={box}>
+      <summary><Avatar name={me.user.name} /><span className="who"><b>{me.user.name}</b><span>{ROLE[me.user.role]}</span></span><Icon name="down" /></summary>
+      <div className="menu">
+        <p className="menu-name"><b>{me.user.name}</b><span className="tag">{ROLE[me.user.role]}</span></p>
+        <dl>
+          <dt>This device</dt><dd>{me.device}</dd>
+          <dt>Access</dt><dd>{me.reviewer ? 'Allowed by reviewer code' : 'Approved, on the office network'}</dd>
+        </dl>
+        <button onClick={signOut}><Icon name="out" />Sign out</button>
+      </div>
+    </details>
   )
 }
 
