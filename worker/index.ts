@@ -52,6 +52,8 @@ app.post('/api/login', async (c) => {
     await log(c.env, { user: u?.id, ip }, 'login', 'blocked', 'Wrong email or password')
     return c.json({ error: 'Wrong email or password' }, 401)
   }
+  // Only wrong passwords should add up, or judges sharing one test account would lock each other out.
+  await c.env.DB.prepare('DELETE FROM hits WHERE key=?').bind(`login:${email}`).run()
   const token = randomId(32)
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(Date.now()),

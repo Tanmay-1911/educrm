@@ -135,3 +135,10 @@ test('browser call: only the student being called can answer, and it lands on th
   assert.equal(s.events.filter((e: any) => e.channel === 'video').length, 1)
   assert.deepEqual((await m('/crm/calls/' + call)).json, { status: 'ended', answer: null })
 })
+
+test('right sign-ins never lock an account, eight wrong ones do', async () => {
+  const login = (password: string) => fetch(BASE + '/api/login', { method: 'POST', body: JSON.stringify({ email: 'sneha@educrm.example', password }) }).then((r) => r.status)
+  for (let i = 0; i < 10; i++) assert.equal(await login(vars.DEMO_PASSWORD), 200)
+  for (let i = 0; i < 8; i++) assert.equal(await login('wrong'), 401)
+  assert.equal(await login(vars.DEMO_PASSWORD), 429)
+})
