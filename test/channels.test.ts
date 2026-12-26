@@ -99,6 +99,19 @@ test('email: a signed email arrives once and the reply is signed for the Gmail s
   assert.equal(sig, createHmac('sha256', 'test-email').update(`${ts}\n${to}\n${body}`).digest('base64'))
 })
 
+test('an email can be added once, and never one that belongs to another student', async () => {
+  for (const phone of ['9812300004', '9812300005']) await pub('/enquiry', { name: 'Add Email', phone, course: 'BCA', consent: true, adult: true })
+  const m = await meera(), [a, b] = [await find(m, '9812300004'), await find(m, '9812300005')]
+  const add = (id: string, email: string) => m('/crm/leads/' + id, 'PATCH', { email }).then((r) => r.status)
+  assert.equal(await add(a, 'not an email'), 400)
+  assert.equal(await add(a, 'new.student@example.com'), 200)
+  assert.equal(await add(a, 'other@example.com'), 409)
+  assert.equal(await add(b, 'NEW.student@example.com'), 409)
+  assert.equal((await m('/crm/leads/' + a)).json.lead.email, 'n•••••@example.com')
+  assert.equal((await m(`/crm/leads/${a}/send`, 'POST', { channel: 'email', body: 'Hello' })).json.simulated, false)
+  assert.equal(got.at(-1)!.body.to, 'new.student@example.com')
+})
+
 test('nothing real is ever sent to an invented student', async () => {
   const m = await meera(), n = got.length
   const id = (await m('/crm/leads?page=2')).json.leads[0].id

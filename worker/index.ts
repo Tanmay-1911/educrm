@@ -6,7 +6,7 @@ import { DAY, demo, MIN, type App, type User } from './env.ts'
 import { answerCall, crmCalls, ringingFor } from './calls.ts'
 import { addEvent, adapter, isChannel, receive, resolveLead, send, simulatedChannels } from './gateway.ts'
 import { validCidr } from './network.ts'
-import { normalPhone, redact } from './privacy.ts'
+import { maskEmail, normalEmail, normalPhone, redact } from './privacy.ts'
 import { whatsappMessages, whatsappSigned } from './providers.ts'
 
 const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost']
@@ -250,6 +250,21 @@ crm.patch('/leads/:id', async (c) => {
     if (at !== null && !Number.isFinite(at)) return c.json({ error: 'Pick a date' }, 400)
     await c.env.DB.prepare('UPDATE leads SET next_action=?, next_action_at=? WHERE id=?').bind(at ? text(b.next_action, 120) || 'Follow up' : null, at, id).run()
     await logAs(c, 'set_follow_up', 'ok', '', id)
+  }
+  // An email can be added when it is missing, never swapped, so a student's replies cannot be redirected to someone else.
+  if (typeof b.email === 'string') {
+    const email = normalEmail(text(b.email, 254))
+    if (!email) return c.json({ error: 'Enter a valid email' }, 400)
+    if (lead.email) return c.json({ error: 'This student already has an email' }, 409)
+    const hash = await v.lookup(email)
+    if (await c.env.DB.prepare('SELECT 1 x FROM leads WHERE email_hash=?').bind(hash).first()) {
+      await logAs(c, 'add_email', 'blocked', 'Already saved for another student', id)
+      return c.json({ error: 'Another student already has this email' }, 409)
+    }
+    const r = await c.env.DB.prepare('UPDATE leads SET email_enc=?, email_hash=?, email_mask=? WHERE id=? AND email_enc IS NULL').bind(await v.seal(email), hash, maskEmail(email), id).run()
+    if (r.meta.changes !== 1) return c.json({ error: 'This student already has an email' }, 409)
+    await note('Email address added.')
+    await logAs(c, 'add_email', 'ok', '', id)
   }
   if (typeof b.owner_id === 'string') {
     if (s.user.role === 'counsellor') return c.json({ error: 'Only team leads and managers can move students' }, 403)

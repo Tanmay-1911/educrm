@@ -62,7 +62,8 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
         <section><h2>Contact</h2><dl>
           <dt>Phone</dt><dd className="mono">{l.phone ?? 'Not given'}</dd>
           <dt>Email</dt><dd className="mono">{l.email ?? 'Not given'}</dd>
-        </dl></section>
+        </dl>
+        {!l.email && <AddEmail save={patch} busy={busy} />}</section>
         <section><h2>About this enquiry</h2><dl>
           <dt>Came from</dt><dd>{CH[l.source]}, {ago(l.created_at)} ago</dd>
           <dt>Consent</dt><dd>{l.consent_at ? `${day(l.consent_at)}. ${l.consent_by}` : 'Not recorded. Ask before you continue.'}</dd>
@@ -137,4 +138,15 @@ function Owner({ l, me, save }: { l: Lead; me: User; save: (x: object) => void }
   const { data } = useApi<{ counsellors: { id: string; name: string }[] }>(me.role === 'counsellor' ? null : '/crm/counsellors')
   if (me.role === 'counsellor') return null
   return <label>Counsellor<select value={l.owner_id ?? ''} onChange={(e) => save({ owner_id: e.target.value })}>{!l.owner_id && <option value="">Nobody yet</option>}{data?.counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+}
+
+function AddEmail({ save, busy }: { save: (x: object) => void; busy: boolean }) {
+  const [open, setOpen] = useState(false)
+  if (!open) return <button onClick={() => setOpen(true)}>Add email</button>
+  return (
+    <form className="add-email" onSubmit={(e) => { e.preventDefault(); save({ email: new FormData(e.currentTarget).get('email') }) }}>
+      <input name="email" type="email" required autoFocus maxLength={254} placeholder="Student's email" aria-label="Student's email" />
+      <button className="primary" disabled={busy}>Save email</button>
+    </form>
+  )
 }

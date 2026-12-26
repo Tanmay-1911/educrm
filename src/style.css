@@ -144,6 +144,7 @@ form { display: grid; gap: .9rem; } form.inline { display: flex; } dialog h2 { f
 .steps .past button { background: var(--brand-2); color: var(--brand); } .steps .now button { background: var(--s); color: #fff; font-weight: 650; opacity: 1; } .steps li:last-child { margin-left: .8rem; }
 .student aside section { margin: 0; border-top: 1px solid var(--line); padding-top: .9rem; display: grid; gap: .5rem; } .student aside h2 { font-size: .95rem; }
 
+.add-email { display: grid; gap: .5rem; }
 .call-box button { display: flex; align-items: center; justify-content: center; gap: .45rem; } .student aside .call-box { border-top: 0; padding-top: 0; } .call-box .two { gap: .5rem; }
 .presence { font-size: .9rem; color: var(--soft); } .presence::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #a9b7b4; margin-right: .45rem; } .presence.on { color: #1d6b34; font-weight: 600; } .presence.on::before { background: #2c9a4d; }
 button.danger { background: var(--red); border-color: var(--red); color: #fff; } button.danger:hover:not(:disabled) { background: #842019; } button.danger .icon { margin-right: .4rem; }
