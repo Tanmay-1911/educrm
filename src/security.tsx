@@ -11,7 +11,8 @@ const ACTION: Record<string, string> = {
 }
 
 export function Security() {
-  const { data, error, reload } = useApi<any>('/crm/admin/security', 15000)
+  const { data, error, reload } = useApi<any>('/crm/admin/security')
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) void reload() }, 60_000); return () => clearInterval(t) }, [])
   const [fail, setFail] = useState('')
   if (!data) return <State error={error} />
   const run = async (f: () => Promise<unknown>) => { try { await f(); setFail('') } catch (e) { setFail((e as Error).message) } await reload() }

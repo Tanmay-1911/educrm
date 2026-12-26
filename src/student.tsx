@@ -8,7 +8,7 @@ interface Data { lead: Lead; events: Ev[]; can: { webchat: boolean; live: boolea
 const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'note']
 
 export function Student({ id, me, demo, from }: { id: string; me: User; demo: boolean; from: string }) {
-  const { data, error, reload } = useApi<Data>('/crm/leads/' + id, 8000)
+  const { data, error, reload } = useApi<Data>('/crm/leads/' + id, id)
   const [channel, setChannel] = useState('')
   const [msg, setMsg] = useState('')
   const [fail, setFail] = useState('')

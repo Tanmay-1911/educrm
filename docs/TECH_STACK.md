@@ -3,8 +3,8 @@
 | Part | Tool | Why |
 |---|---|---|
 | Screens | React, TypeScript, Vite | Fast, and no per-user fee |
-| Server | Cloudflare Workers, Hono | One small shared monthly fee |
-| Database | Cloudflare D1 (SQLite) | Included in the same fee |
+| Server | Cloudflare Workers, Hono | Free for 20 counsellors, then one small shared monthly fee |
+| Database | Cloudflare D1 (SQLite) | Included in the same plan |
 | Security | Web Crypto: ECDSA device keys, AES-256-GCM, PBKDF2, HMAC | Built into the browser and server, so nothing extra to buy |
 | Live calls | WebRTC, with public STUN servers from Cloudflare and Google | Browser to browser, so no per-minute fee |
 | Email | Gmail through Google Apps Script, when connected | Free, up to 100 recipients a day on a personal account |

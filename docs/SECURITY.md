@@ -5,7 +5,7 @@
 | Risk today | What EduCRM does |
 |---|---|
 | Logging in from home | Every request must pass four checks: signed in, signed by an approved device, from the office network, and allowed for that role. A right password alone opens nothing. |
-| Copying a login to another computer | Each device makes a private key that the browser will not export. Every request is signed with it, works for one minute and works once. |
+| Copying a login to another computer | Each device makes a private key that the browser will not export. Every request is signed with it, works for one minute and works once. (One exception: the background check for changes returns only a counter, so it may repeat within that minute.) |
 | Copying numbers to a personal phone | The server sends only a masked number, such as `+91 •••••• 32`. No route returns a full one, even to managers. Calls and messages go through EduCRM. |
 | Numbers typed inside a chat | Hidden when shown. Staff messages that contain a phone number or email are refused and logged. |
 | Exporting lead lists | There is no export. Lists show 20 at a time, and one person can open at most 40 students in ten minutes. |

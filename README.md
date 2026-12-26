@@ -4,6 +4,18 @@ A CRM for admission counsellors. Student data opens only on a registered office 
 
 Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 
+## Links for the judges
+
+| What | Link |
+|---|---|
+| Live app | https://educrm.tanmayrahangdale11.workers.dev |
+| 3-minute video | _to be added_ |
+| One-page security note | [docs/SECURITY.md](docs/SECURITY.md) |
+| Cost per user sheet | [docs/cost-per-user.xlsx](docs/cost-per-user.xlsx) |
+| Tech stack brief | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
+
+**Cost: ₹0 per counsellor seat a month for 20 seats**, on Cloudflare's free plan. Call and message charges are not included and are listed separately in the sheet. `node scripts/measure-cost.ts` repeats the measurement behind it.
+
 ## What is real and what is simulated
 
 | Part | Status |

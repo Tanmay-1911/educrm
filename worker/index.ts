@@ -133,6 +133,8 @@ const managerOnly = async (c: any, next: () => Promise<void>) => {
 const LEAD = 'l.id,l.name,l.phone_mask phone,l.email_mask email,l.course,l.city,l.source,l.stage,l.owner_id,o.name owner,l.next_action,l.next_action_at,l.waiting_since,l.created_at,l.consent_at,l.consent_by'
 const FROM = 'FROM leads l LEFT JOIN users o ON o.id=l.owner_id'
 
+const LIVE_MS = 45_000 // a web chat seen this recently counts as open
+
 const getLead = (c: any, id: string) => {
   const sc = scope(c.get('s').user)
   return c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE l.id=? AND ${sc.sql}`).bind(id, ...sc.args).first() as Promise<Record<string, any> | null>
@@ -147,19 +149,40 @@ const logList = async (c: any, detail: string) => {
   await logAs(c, 'view_list', 'ok', detail)
 }
 
+/** A short text that changes when this person's list, or this one student, changes. */
+const pulseOf = async (c: any, lead = ''): Promise<string> => {
+  const u: User = c.get('s').user
+  if (lead) {
+    const sc = scope(u)
+    const r = await c.env.DB.prepare(`SELECT l.v,l.stage,l.owner_id,l.next_action_at,l.email_mask,(SELECT MAX(last_seen) FROM chats WHERE lead_id=l.id) seen FROM leads l WHERE l.id=? AND ${sc.sql}`).bind(lead, ...sc.args).first()
+    return r ? [r.v, r.stage, r.owner_id, r.next_action_at, r.email_mask, r.seen > Date.now() - LIVE_MS].join('|') : ''
+  }
+  const r = u.role === 'counsellor' ? await c.env.DB.prepare('SELECT v FROM pulse WHERE owner_id=?').bind(u.id).first()
+    : u.role === 'lead' ? await c.env.DB.prepare('SELECT SUM(p.v) v FROM users u JOIN pulse p ON p.owner_id=u.id WHERE u.team_id=?').bind(u.team_id).first()
+      : await c.env.DB.prepare('SELECT SUM(v) v FROM pulse').first()
+  return String(r?.v ?? 0)
+}
+crm.get('/pulse', async (c) => c.json({ pulse: await pulseOf(c, text(c.req.query('lead'), 60)) }))
+
 crm.get('/today', async (c) => {
+  const pulse = await pulseOf(c)
   const sc = scope(c.get('s').user)
   const endOfDay = (Math.floor((Date.now() + 19_800_000) / DAY) + 1) * DAY - 19_800_000 // midnight in India
-  const rows = await c.env.DB.prepare(
-    `SELECT ${LEAD}, CASE WHEN l.waiting_since IS NOT NULL THEN 'reply' WHEN l.next_action_at<? THEN 'follow' ELSE 'new' END why
-     ${FROM} WHERE ${sc.sql} AND l.stage NOT IN ('admitted','lost') AND (l.waiting_since IS NOT NULL OR l.next_action_at<? OR l.stage='new')
-     ORDER BY CASE WHEN l.waiting_since IS NOT NULL THEN 0 WHEN l.next_action_at<? THEN 1 ELSE 2 END, COALESCE(l.waiting_since,l.next_action_at,l.created_at) LIMIT ${PAGE}`,
-  ).bind(endOfDay, ...sc.args, endOfDay, endOfDay).all()
+  const open = `${sc.sql} AND l.stage NOT IN ('admitted','lost')`
+  const pick = (why: string, where: string, order: string, ...args: unknown[]) =>
+    c.env.DB.prepare(`SELECT ${LEAD}, '${why}' why ${FROM} WHERE ${where} ORDER BY ${order} LIMIT ${PAGE}`).bind(...sc.args, ...args)
+  // Three short questions, each answered from an index, instead of one that reads every student.
+  const parts = await c.env.DB.batch<any>([
+    pick('reply', `${open} AND l.waiting_since IS NOT NULL`, 'l.waiting_since'),
+    pick('follow', `${open} AND l.waiting_since IS NULL AND l.next_action_at<?`, 'l.next_action_at', endOfDay),
+    pick('new', `${sc.sql} AND l.stage='new' AND l.waiting_since IS NULL AND (l.next_action_at IS NULL OR l.next_action_at>=?)`, 'COALESCE(l.waiting_since,l.next_action_at,l.created_at)', endOfDay),
+  ])
   await logList(c, 'Today')
-  return c.json({ leads: rows.results })
+  return c.json({ pulse, leads: parts.flatMap((p) => p.results).slice(0, PAGE) })
 })
 
 crm.get('/leads', async (c) => {
+  const pulse = await pulseOf(c)
   const sc = scope(c.get('s').user)
   const q = text(c.req.query('q'), 80)
   const stage = c.req.query('stage') ?? ''
@@ -175,17 +198,18 @@ crm.get('/leads', async (c) => {
     c.env.DB.prepare(`SELECT COUNT(*) n FROM leads l WHERE ${where.join(' AND ')}`).bind(...args),
   ])
   await logList(c, `Students, page ${page + 1}${args.includes(stage) && stage ? `, ${stage}` : ''}${phone ? `, phone ending ${phone.slice(-2)}` : q ? `, search: ${redact(q)}` : ''}`)
-  return c.json({ leads: rows.results, total: total.results[0].n, page, size: PAGE })
+  return c.json({ pulse, leads: rows.results, total: total.results[0].n, page, size: PAGE })
 })
 
 crm.get('/board', async (c) => {
+  const pulse = await pulseOf(c)
   const sc = scope(c.get('s').user)
   const res = await c.env.DB.batch<any>(STAGES.flatMap((st) => [
     c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE l.stage=? AND ${sc.sql} ORDER BY COALESCE(l.waiting_since,l.next_action_at,l.created_at) LIMIT 8`).bind(st, ...sc.args),
     c.env.DB.prepare(`SELECT COUNT(*) n FROM leads l WHERE l.stage=? AND ${sc.sql}`).bind(st, ...sc.args),
   ]))
   await logList(c, 'Pipeline board')
-  return c.json({ stages: STAGES.map((stage, i) => ({ stage, leads: res[i * 2].results, total: res[i * 2 + 1].results[0].n })) })
+  return c.json({ pulse, stages: STAGES.map((stage, i) => ({ stage, leads: res[i * 2].results, total: res[i * 2 + 1].results[0].n })) })
 })
 
 crm.post('/leads', async (c) => {
@@ -219,6 +243,7 @@ crm.get('/leads/:id', async (c) => {
   }
   // The background refresh is not a new view, so it is not logged again.
   if (c.req.query('refresh') !== '1' || !seen?.again) await logAs(c, 'view_student', 'ok', '', id)
+  const pulse = await pulseOf(c, id)
   const v = c.get('vault')
   const ev = await c.env.DB.prepare(
     `SELECT e.id,e.channel,e.direction,e.body_enc,e.meta,e.simulated,e.created_at,u.name by FROM events e LEFT JOIN users u ON u.id=e.user_id
@@ -227,8 +252,8 @@ crm.get('/leads/:id', async (c) => {
   const synthetic = await c.env.DB.prepare('SELECT 1 x FROM leads WHERE id=? AND synthetic=1').bind(id).first()
   const events = await Promise.all(ev.results.map(async ({ body_enc, meta, ...e }) => ({ ...e, meta: JSON.parse(meta), body: redact(await v.open(body_enc)) })))
   const chat = await c.env.DB.prepare('SELECT MAX(last_seen) seen FROM chats WHERE lead_id=?').bind(id).first<{ seen: number | null }>()
-  const can = { webchat: chat?.seen != null, live: (chat?.seen ?? 0) > Date.now() - 45_000, email: !!lead.email, phone: !!lead.phone }
-  return c.json({ lead, events: events.reverse(), can, simulated: synthetic ? ['whatsapp', 'sms', 'email', 'call'] : simulatedChannels(c.env) })
+  const can = { webchat: chat?.seen != null, live: (chat?.seen ?? 0) > Date.now() - LIVE_MS, email: !!lead.email, phone: !!lead.phone }
+  return c.json({ pulse, lead, events: events.reverse(), can, simulated: synthetic ? ['whatsapp', 'sms', 'email', 'call'] : simulatedChannels(c.env) })
 })
 
 crm.patch('/leads/:id', async (c) => {
@@ -264,7 +289,7 @@ crm.patch('/leads/:id', async (c) => {
       return c.json({ error: 'Another student already has this email' }, 409)
     }
     const r = await c.env.DB.prepare('UPDATE leads SET email_enc=?, email_hash=?, email_mask=? WHERE id=? AND email_enc IS NULL').bind(await v.seal(email), hash, maskEmail(email), id).run()
-    if (r.meta.changes !== 1) return c.json({ error: 'This student already has an email' }, 409)
+    if (!r.meta.changes) return c.json({ error: 'This student already has an email' }, 409)
     await note('Email address added.')
     await logAs(c, 'add_email', 'ok', '', id)
   }
@@ -453,7 +478,7 @@ pub.post('/chat/send', async (c) => {
 pub.get('/chat/messages', async (c) => {
   const chat = await chatOf(c)
   if (!chat) return c.json({ error: 'Chat has ended' }, 404)
-  if (chat.last_seen < Date.now() - 15_000) await c.env.DB.prepare('UPDATE chats SET last_seen=? WHERE id=?').bind(Date.now(), chat.id).run()
+  if (chat.last_seen < Date.now() - 20_000) await c.env.DB.prepare('UPDATE chats SET last_seen=? WHERE id=?').bind(Date.now(), chat.id).run()
   const v = c.get('vault')
   const r = await c.env.DB.prepare('SELECT id,direction,body_enc,created_at FROM events WHERE chat_id=? ORDER BY created_at, rowid LIMIT 200').bind(chat.id).all<any>()
   return c.json({ call: await ringingFor(c.env, chat.id), messages: await Promise.all(r.results.map(async (m) => ({ id: m.id, mine: m.direction === 'in', body: await v.open(m.body_enc), at: m.created_at }))) })

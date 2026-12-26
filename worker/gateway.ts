@@ -42,7 +42,7 @@ export async function addEvent(env: Env, v: Vault, e: NewEvent) {
     'INSERT OR IGNORE INTO events (id,lead_id,channel,direction,body_enc,meta,external_id,chat_id,user_id,simulated,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
   ).bind(randomId(), e.leadId, e.channel, e.direction, await v.seal(e.body), JSON.stringify(e.meta ?? {}), e.externalId ?? null,
     e.chatId ?? null, e.userId ?? null, e.simulated ? 1 : 0, now).run()
-  if (r.meta.changes !== 1) return false // the provider sent the same message twice
+  if (!r.meta.changes) return false // the provider sent the same message twice
   // A walk-in is already face to face, so nobody is waiting for a reply.
   if (e.direction === 'in' && e.channel !== 'walkin') await env.DB.prepare('UPDATE leads SET waiting_since=COALESCE(waiting_since,?) WHERE id=?').bind(now, e.leadId).run()
   if (e.direction === 'out') {
@@ -87,7 +87,7 @@ export async function resolveLead(env: Env, v: Vault, contact: Contact, source: 
   ).bind(id, contact.name?.trim() || 'New enquiry', phone && (await v.seal(phone)), ph || null, phone && maskPhone(phone),
     email && (await v.seal(email)), eh || null, email && maskEmail(email), course, contact.city?.trim() ?? '', source,
     owner?.id ?? null, owner?.team_id ?? null, contact.consentBy ? now : null, contact.consentBy ?? null, now).run()
-  if (r.meta.changes !== 1) {
+  if (!r.meta.changes) {
     const other = await find()
     return other && { id: other.id, isNew: false }
   }

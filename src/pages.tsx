@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api.ts'
-import { Avatar, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
+import { Avatar, byLength, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
 
 const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
   <div className={'rows ' + (owner ? 'with-owner' : '')}>
@@ -19,7 +19,7 @@ const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
 )
 
 export function Today({ me }: { me: User }) {
-  const { data, error } = useApi<{ leads: Lead[] }>('/crm/today', 20000)
+  const { data, error } = useApi<{ leads: Lead[] }>('/crm/today', '')
   if (!data) return <State error={error} />
   const groups = [['reply', 'Reply first', 'These students wrote to you and are waiting.'], ['follow', 'Follow up today', 'You promised to get back to them.'], ['new', 'Say hello', 'New students nobody has contacted yet.']]
   return (
@@ -46,7 +46,7 @@ export function Today({ me }: { me: User }) {
 }
 
 export function Board() {
-  const { data, error, reload } = useApi<{ stages: { stage: string; leads: Lead[]; total: number }[] }>('/crm/board', 30000)
+  const { data, error, reload } = useApi<{ stages: { stage: string; leads: Lead[]; total: number }[] }>('/crm/board', '', (d) => byLength(d.stages.reduce((n, s) => n + s.total, 0)))
   const [over, setOver] = useState('')
   const [fail, setFail] = useState('')
   if (!data) return <State error={error} />
@@ -86,7 +86,7 @@ export function Students({ me, stage }: { me: User; stage: string }) {
   const [page, setPage] = useState(0)
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(0) }, 350); return () => clearTimeout(t) }, [q])
   useEffect(() => setPage(0), [stage])
-  const { data, error } = useApi<{ leads: Lead[]; total: number; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`, 8000)
+  const { data, error } = useApi<{ leads: Lead[]; total: number; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`, '', (d) => byLength(d.total))
   return (
     <>
       <h1>Students</h1>

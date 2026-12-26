@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode, useRef } from 'react'
 import { api } from './api.ts'
 
 export const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost'] as const
@@ -47,13 +47,24 @@ export const when = (t: number) => new Date(t).toLocaleString('en-IN', { day: 'n
 export const day = (t: number) => new Date(t).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 
 /** Loads data, and optionally refreshes it quietly while the tab is visible. */
-export function useApi<T = any>(path: string | null, every = 0) {
+let lastInput = Date.now()
+for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { lastInput = Date.now() }, { passive: true })
+
+/**
+ * Loads a page and keeps it fresh. Every ten seconds it asks for a small counter, and loads again only when that has changed.
+ * It rests while the tab is hidden or nobody has touched the computer for five minutes. This is what keeps EduCRM inside the free plan.
+ * watch: '' for this person's list, or a student's id. gap: the shortest time between reloads, so that very long lists reload less often.
+ */
+export function useApi<T = any>(path: string | null, watch?: string, gap: (d: T) => number = () => 0) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState('')
+  const last = useRef<{ pulse?: string; at: number; gap: number }>({ at: 0, gap: 0 })
   const load = useCallback(async (quiet = false) => {
     if (!path) return
     try {
-      setData(await api<T>(quiet ? path + (path.includes('?') ? '&' : '?') + 'refresh=1' : path))
+      const d = await api<T & { pulse?: string }>(quiet ? path + (path.includes('?') ? '&' : '?') + 'refresh=1' : path)
+      last.current = { pulse: d.pulse, at: Date.now(), gap: gap(d) }
+      setData(d)
       setError('')
     } catch (e) {
       if (!quiet) setError((e as Error).message)
@@ -61,12 +72,23 @@ export function useApi<T = any>(path: string | null, every = 0) {
   }, [path])
   useEffect(() => { setData(null); void load() }, [load])
   useEffect(() => {
-    if (!every) return
-    const t = setInterval(() => { if (!document.hidden) void load(true) }, every)
-    return () => clearInterval(t)
-  }, [every, load])
+    if (watch === undefined || !path) return
+    const check = async () => {
+      const l = last.current
+      if (document.hidden || Date.now() - lastInput > 300_000 || !l.at || Date.now() - l.at < l.gap) return
+      try {
+        const { pulse } = await api<{ pulse: string }>('/crm/pulse' + (watch && '?lead=' + watch))
+        if (pulse !== last.current.pulse) await load(true)
+      } catch { /* the next check will try again */ }
+    }
+    const t = setInterval(check, 10_000)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check) }
+  }, [watch, load])
   return { data, error, reload: () => load(true) }
 }
+export const byLength = (total: number) => total * 100
+
 export const State = ({ error, children }: { error: string; children?: ReactNode }) =>
   error ? <p className="error" role="alert">{error}</p> : <p className="muted pad">{children ?? 'Loading…'}</p>
 

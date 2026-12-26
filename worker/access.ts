@@ -47,6 +47,8 @@ async function signedBy(c: C, publicKey: string) {
   const body = c.req.method === 'GET' ? '' : await c.req.text()
   const text = signingText(c.req.method, url.pathname + url.search, ts, nonce, await sha256(body))
   if (!(await verifyDevice(publicKey, text, sig))) return false
+  // The "has anything changed?" check returns only a counter, so a repeat within its one minute gives nothing away.
+  if (c.req.method === 'GET' && url.pathname === '/api/crm/pulse') return true
   const used = await c.env.DB.prepare('INSERT OR IGNORE INTO nonces (nonce,at) VALUES (?,?)').bind(nonce, Date.now()).run()
   return used.meta.changes === 1
 }

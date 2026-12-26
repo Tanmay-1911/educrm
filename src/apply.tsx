@@ -65,7 +65,20 @@ function Chat({ token, end }: { token: string; end: () => void }) {
   const bottom = useRef<HTMLDivElement>(null)
   const [ring, setRing] = useState<Ring | null>(null)
   const load = () => call('/chat/messages', 'GET', undefined, token).then((r) => { setList(r.messages); setRing(r.call) }, (e) => setError(e.message))
-  useEffect(() => { void load(); const t = setInterval(() => { void load() }, 3000); return () => clearInterval(t) }, [token])
+  // Every 5 seconds, every 15 in a hidden tab so that a call can still ring, and not at all after ten minutes hidden.
+  useEffect(() => {
+    let at = 0, shown = Date.now()
+    const tick = () => {
+      const now = Date.now()
+      if (!document.hidden) shown = now
+      if (now - shown > 600_000 || now - at < (document.hidden ? 14_500 : 4_500)) return
+      at = now
+      void load()
+    }
+    tick()
+    const t = setInterval(tick, 1000)
+    return () => clearInterval(t)
+  }, [token])
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }) }, [list.length])
   async function submit(e: FormEvent) {
     e.preventDefault()
