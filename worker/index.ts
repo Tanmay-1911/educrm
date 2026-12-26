@@ -162,7 +162,10 @@ const pulseOf = async (c: any, lead = ''): Promise<string> => {
       : await c.env.DB.prepare('SELECT SUM(v) v FROM pulse').first()
   return String(r?.v ?? 0)
 }
-crm.get('/pulse', async (c) => c.json({ pulse: await pulseOf(c, text(c.req.query('lead'), 60)) }))
+crm.get('/pulse', async (c) => {
+  const lead = text(c.req.query('lead'), 60)
+  return c.json({ pulse: await pulseOf(c, lead), list: lead ? await pulseOf(c) : undefined })
+})
 
 crm.get('/today', async (c) => {
   const pulse = await pulseOf(c)
@@ -178,7 +181,18 @@ crm.get('/today', async (c) => {
     pick('new', `${sc.sql} AND l.stage='new' AND l.waiting_since IS NULL AND (l.next_action_at IS NULL OR l.next_action_at>=?)`, 'COALESCE(l.waiting_since,l.next_action_at,l.created_at)', endOfDay),
   ])
   await logList(c, 'Today')
-  return c.json({ pulse, leads: parts.flatMap((p) => p.results).slice(0, PAGE) })
+  const leads = parts.flatMap((p) => p.results).slice(0, PAGE)
+  const waiting = c.req.query('preview') === '1' ? leads.filter((l) => l.why === 'reply') : []
+  if (waiting.length) {
+    // The start of each waiting student's last message, with any number or email hidden as usual.
+    const v = c.get('vault')
+    const msgs = await c.env.DB.batch<any>(waiting.map((l) => c.env.DB.prepare("SELECT channel,body_enc FROM events WHERE lead_id=? AND direction='in' ORDER BY created_at DESC LIMIT 1").bind(l.id)))
+    await Promise.all(waiting.map(async (l, i) => {
+      const e = msgs[i].results[0]
+      if (e) Object.assign(l, { via: e.channel, preview: redact(await v.open(e.body_enc)).slice(0, 90) })
+    }))
+  }
+  return c.json({ pulse, leads })
 })
 
 crm.get('/leads', async (c) => {

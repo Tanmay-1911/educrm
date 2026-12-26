@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api.ts'
-import { Avatar, byLength, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
+import { Avatar, byLength, whenFull, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
 
 const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
   <div className={'rows ' + (owner ? 'with-owner' : '')}>
@@ -19,7 +19,7 @@ const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
 )
 
 export function Today({ me }: { me: User }) {
-  const { data, error } = useApi<{ leads: Lead[] }>('/crm/today', '')
+  const { data, error } = useApi<{ leads: Lead[] }>('/crm/today', '', (d) => whenFull(d.leads.length))
   if (!data) return <State error={error} />
   const groups = [['reply', 'Reply first', 'These students wrote to you and are waiting.'], ['follow', 'Follow up today', 'You promised to get back to them.'], ['new', 'Say hello', 'New students nobody has contacted yet.']]
   return (

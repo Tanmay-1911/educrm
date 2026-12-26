@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, enrol, onLocked, outside } from './api.ts'
 import { Board, Report, Students, Today, WalkIn } from './pages.tsx'
+import { Queue } from './queue.tsx'
 import { Security } from './security.tsx'
 import { Student } from './student.tsx'
 import { Avatar, CH, Icon, STAGES, type User } from './ui.tsx'
@@ -107,7 +108,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   const [page, id] = hash.split('/')
   const nav = [['today', 'Today'], ['pipeline', 'Pipeline'], ['students', 'Students'], ...(me.user.role !== 'counsellor' ? [['report', 'Team']] : []), ...(me.user.role === 'manager' ? [['security', 'Security']] : [])]
   return (
-    <div className="app">
+    <div className={'app' + (page === 'student' && id ? ' full' : '')}>
       <Watermark text={`${me.user.name} · ${me.device}`} />
       <header className="top">
         <a className="brand" href="#/today"><img src="/icon.svg" alt="" width="26" />EduCRM</a>
@@ -121,14 +122,18 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
           <button onClick={() => { outside.set(true); void refresh() }}>Pretend I left the office</button>
         </div>
       )}
-      <main className="page">
+      {page === 'student' && id ? (
+        <main className="inbox">
+          <Queue active={id} from={from} />
+          <Student key={id} id={id} me={me.user} demo={me.demo} from={from} />
+        </main>
+      ) : <main className="page">
         {page === 'today' && <Today me={me.user} />}
         {page === 'pipeline' && <Board />}
         {page === 'students' && <Students me={me.user} stage={(STAGES as readonly string[]).includes(id) ? id : ''} />}
-        {page === 'student' && id && <Student key={id} id={id} me={me.user} demo={me.demo} from={from} />}
         {page === 'report' && me.user.role !== 'counsellor' && <Report />}
         {page === 'security' && me.user.role === 'manager' && <Security />}
-      </main>
+      </main>}
       {adding && <WalkIn close={() => setAdding(false)} />}
     </div>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
 import { LiveCall } from './call.tsx'
+import { Back, LATE_MS } from './queue.tsx'
 import { ago, Avatar, cap, CH, day, Icon, STAGES, State, useApi, when, type Lead, type User } from './ui.tsx'
 
 interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; form?: boolean }; simulated: number; created_at: number; by: string | null }
@@ -16,10 +17,10 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
   const [filter, setFilter] = useState('')
   const [callAt, setCallAt] = useState<number | null>(null)
   const [liveCall, setLiveCall] = useState<'voice' | 'video' | null>(null)
-  const end = useRef<HTMLDivElement>(null)
+  const end = useRef<HTMLOListElement>(null)
   const count = data?.events.length ?? 0
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [count])
-  if (!data) return <State error={error} />
+  useEffect(() => { if (end.current) end.current.scrollTop = end.current.scrollHeight }, [count])
+  if (!data) return <section className="talk"><Back from={from} className="only-small" /><State error={error} /></section>
   const { lead: l, events, can, simulated } = data
 
   // Reply on the channel the student last used.
@@ -32,6 +33,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
     let ok = true
     try { await run(); setFail('') } catch (e) { setFail((e as Error).message); ok = false }
     await reload()
+    dispatchEvent(new CustomEvent('educrm-list', { detail: 'now' }))
     setBusy(false)
     return ok
   }
@@ -40,42 +42,31 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
   const shown = filter ? events.filter((e) => e.channel === filter) : events
   const used = [...new Set(events.map((e) => e.channel))].filter((c) => c !== 'system')
 
+  const first = l.name.split(' ')[0]
+  const onCall = !!liveCall || callAt !== null
+  const late = !!l.waiting_since && Date.now() - l.waiting_since >= LATE_MS
+
   return (
     <>
-    <a className="back" href={'#/' + from}><Icon name="back" />Back to {{ today: 'Today', pipeline: 'Pipeline' }[from] ?? 'Students'}</a>
-    <div className="student-head">
-      <Avatar name={l.name} />
-      <div><h1>{l.name}</h1><p className="muted">{l.course}{l.city && `, ${l.city}`}</p></div>
-      <ol className="steps" aria-label="Stage">
-        {STAGES.map((s, i) => <li key={s} className={`s-${s} ${s === l.stage ? 'now' : l.stage !== 'lost' && i < STAGES.indexOf(l.stage as never) ? 'past' : ''}`}><button disabled={busy} aria-pressed={s === l.stage} title={`Move to ${cap(s)}`} onClick={() => s !== l.stage && patch({ stage: s })}>{cap(s)}</button></li>)}
-      </ol>
-    </div>
-    <div className="student">
-      <aside>
-        <section className="call-box">
-          <h2>Call</h2>
-          <p className={'presence ' + (can.live ? 'on' : '')}>{can.live ? `${l.name.split(' ')[0]} is in web chat now` : 'Not in web chat now'}</p>
-          <div className="two"><button className="primary" disabled={!can.live || !!liveCall || callAt !== null} onClick={() => setLiveCall('video')}><Icon name="video" />Video</button><button className="primary" disabled={!can.live || !!liveCall || callAt !== null} onClick={() => setLiveCall('voice')}><Icon name="webcall" />Voice</button></div>
-          <button disabled={!can.phone || busy || !!liveCall || callAt !== null} onClick={() => setCallAt(Date.now())}><Icon name="call" />Phone call (simulated)</button>
-        </section>
-        <section><h2>Next step</h2><FollowUp key={l.next_action_at ?? 0} l={l} save={patch} busy={busy} /></section>
-        <section><h2>Contact</h2><dl>
-          <dt>Phone</dt><dd className="mono">{l.phone ?? 'Not given'}</dd>
-          <dt>Email</dt><dd className="mono">{l.email ?? 'Not given'}</dd>
-        </dl>
-        {!l.email && <AddEmail save={patch} busy={busy} />}</section>
-        <section><h2>About this enquiry</h2><dl>
-          <dt>Came from</dt><dd>{CH[l.source]}, {ago(l.created_at)} ago</dd>
-          <dt>Consent</dt><dd>{l.consent_at ? `${day(l.consent_at)}. ${l.consent_by}` : 'Not recorded. Ask before you continue.'}</dd>
-        </dl>
-        <Owner l={l} me={me} save={patch} /></section>
-      </aside>
       <section className="talk">
-        <div className="chips" role="group" aria-label="Show channel">
+        <Back from={from} className="only-small" />
+        <header className="talk-head">
+          <Avatar name={l.name} />
+          <div>
+            <h1>{l.name}</h1>
+            <p className="muted small">{l.course}{l.city && `, ${l.city}`}{l.waiting_since && <> · <span className={'wait ' + (late ? 'late' : '')}>Waiting {ago(l.waiting_since)}</span></>}{can.live && <> · <span className="presence on">In web chat now</span></>}</p>
+          </div>
+          <div className="call-box">
+            <button disabled={!can.live || onCall} title={can.live ? undefined : `${first} needs to have web chat open`} onClick={() => setLiveCall('video')}><Icon name="video" />Video</button>
+            <button disabled={!can.live || onCall} title={can.live ? undefined : `${first} needs to have web chat open`} onClick={() => setLiveCall('voice')}><Icon name="webcall" />Voice</button>
+            <button disabled={!can.phone || busy || onCall} title="Simulated in this demo" onClick={() => setCallAt(Date.now())}><Icon name="call" />Phone</button>
+          </div>
+        </header>
+        {used.length > 1 && <div className="chips" role="group" aria-label="Show channel">
           <button aria-pressed={!filter} onClick={() => setFilter('')}>Everything</button>
           {used.map((c) => <button key={c} className={'c-' + c} aria-pressed={filter === c} onClick={() => setFilter(c)}><Icon name={c} />{CH[c]}</button>)}
-        </div>
-        <ol className="timeline">
+        </div>}
+        <ol className="timeline" ref={end}>
           {shown.map((e) => (
             <li key={e.id} className={`${e.direction} ${e.channel} c-${e.channel}`}>
               <span className="dot"><Icon name={e.channel} /></span>
@@ -85,7 +76,6 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
               </div>
             </li>
           ))}
-          <div ref={end} />
         </ol>
         {fail && <p className="error" role="alert">{fail}</p>}
         {liveCall ? <LiveCall leadId={id} name={l.name.split(' ')[0]} kind={liveCall} close={() => { setLiveCall(null); void reload() }} /> : callAt !== null ? <CallPanel name={l.name} start={callAt} done={async (body, minutes) => { if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'call', body, minutes }))) setCallAt(null) }} cancel={() => setCallAt(null)} busy={busy} /> : (
@@ -103,7 +93,25 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
           </div>
         )}
       </section>
-    </div>
+      <aside className="details" aria-label="Student details">
+        <section><label>Stage<select className={'stage-pick s-' + l.stage} value={l.stage} disabled={busy} onChange={(e) => patch({ stage: e.target.value })}>{STAGES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}</select></label></section>
+        <section><h2>Next step</h2><FollowUp key={l.next_action_at ?? 0} l={l} save={patch} busy={busy} /></section>
+        <details>
+          <summary><Icon name="call" />Contact<span className="mono">{l.phone ?? l.email ?? 'Not given'}</span><Icon name="down" /></summary>
+          <dl><dt>Phone</dt><dd className="mono">{l.phone ?? 'Not given'}</dd><dt>Email</dt><dd className="mono">{l.email ?? 'Not given'}</dd></dl>
+          {!l.email && <AddEmail save={patch} busy={busy} />}
+        </details>
+        {/* Missing consent has to be seen before anyone writes to the student. */}
+        <details open={!l.consent_at || undefined}>
+          <summary><Icon name="note" />About<span>{l.consent_at ? CH[l.source] : <b className="hot">No consent yet</b>}</span><Icon name="down" /></summary>
+          <dl>
+            <dt>Came from</dt><dd>{CH[l.source]}, {ago(l.created_at)} ago</dd>
+            <dt>Consent</dt><dd>{l.consent_at ? `${day(l.consent_at)}. ${l.consent_by}` : 'Not recorded. Ask before you continue.'}</dd>
+            <dt>Counsellor</dt><dd>{l.owner ?? 'Nobody yet'}</dd>
+          </dl>
+          <Owner l={l} me={me} save={patch} />
+        </details>
+      </aside>
     </>
   )
 }
@@ -137,7 +145,7 @@ function FollowUp({ l, save, busy }: { l: Lead; save: (x: object) => void; busy:
 function Owner({ l, me, save }: { l: Lead; me: User; save: (x: object) => void }) {
   const { data } = useApi<{ counsellors: { id: string; name: string }[] }>(me.role === 'counsellor' ? null : '/crm/counsellors')
   if (me.role === 'counsellor') return null
-  return <label>Counsellor<select value={l.owner_id ?? ''} onChange={(e) => save({ owner_id: e.target.value })}>{!l.owner_id && <option value="">Nobody yet</option>}{data?.counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+  return <label>Move to<select value={l.owner_id ?? ''} onChange={(e) => save({ owner_id: e.target.value })}>{!l.owner_id && <option value="">Nobody yet</option>}{data?.counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
 }
 
 function AddEmail({ save, busy }: { save: (x: object) => void; busy: boolean }) {

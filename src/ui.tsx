@@ -77,7 +77,8 @@ export function useApi<T = any>(path: string | null, watch?: string, gap: (d: T)
       const l = last.current
       if (document.hidden || Date.now() - lastInput > 300_000 || !l.at || Date.now() - l.at < l.gap) return
       try {
-        const { pulse } = await api<{ pulse: string }>('/crm/pulse' + (watch && '?lead=' + watch))
+        const { pulse, list } = await api<{ pulse: string; list?: string }>('/crm/pulse' + (watch && '?lead=' + watch))
+        if (list !== undefined) dispatchEvent(new CustomEvent('educrm-list', { detail: list }))
         if (pulse !== last.current.pulse) await load(true)
       } catch { /* the next check will try again */ }
     }
@@ -87,6 +88,8 @@ export function useApi<T = any>(path: string | null, watch?: string, gap: (d: T)
   }, [watch, load])
   return { data, error, reload: () => load(true) }
 }
+/** A full first page barely changes when more students join the queue behind it, so it reloads at most once a minute. */
+export const whenFull = (shown: number) => (shown >= 20 ? 60_000 : 0)
 export const byLength = (total: number) => total * 100
 
 export const State = ({ error, children }: { error: string; children?: ReactNode }) =>

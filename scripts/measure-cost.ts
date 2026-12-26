@@ -70,6 +70,7 @@ for (const [who, u] of [['counsellor', c], ['manager', m]] as const) for (const 
 note('Open a student', await c.go('/crm/leads/' + lead))
 note('Reload a student after a change', await c.go(`/crm/leads/${lead}?refresh=1`))
 note('Reload today after a change', await c.go('/crm/today?refresh=1'))
+note('Reload the waiting list beside a student', await c.go('/crm/today?preview=1&refresh=1'))
 note('Change stage', await c.go('/crm/leads/' + lead, 'PATCH', { stage: 'applied' }))
 note('Set a next step', await c.go('/crm/leads/' + lead, 'PATCH', { next_action: 'Call', next_action_at: now + 9e7 }))
 note('Write a note', await c.go(`/crm/leads/${lead}/send`, 'POST', { channel: 'note', body: 'Hello' }))
