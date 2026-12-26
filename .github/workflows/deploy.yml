@@ -23,18 +23,26 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Remove the old database
-        if: inputs.fresh
-        run: npx wrangler d1 delete educrm --skip-confirmation || true
       - name: Find or create the database
         run: |
           id() { npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s.slice(s.indexOf("["))).find(d=>d.name==="educrm")?.uuid??""))'; }
           DB=$(id)
+          if [ -n "$DB" ] && [ "${{ inputs.fresh }}" = "true" ]; then
+            cp wrangler.jsonc /tmp/wrangler.jsonc
+            sed -i "s/00000000-0000-0000-0000-000000000000/$DB/" wrangler.jsonc
+            npx wrangler d1 delete educrm --skip-confirmation
+            cp /tmp/wrangler.jsonc wrangler.jsonc
+            DB=""
+          fi
           if [ -z "$DB" ]; then npx wrangler d1 create educrm --location apac < /dev/null; DB=$(id); fi
           test -n "$DB"
           sed -i "s/00000000-0000-0000-0000-000000000000/$DB/" wrangler.jsonc
       - run: npx wrangler d1 migrations apply educrm --remote
-      - run: npx wrangler deploy
+      - name: Put the app online
+        id: live
+        run: |
+          npx wrangler deploy | tee /tmp/deploy.log
+          echo "url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1)" >> "$GITHUB_OUTPUT"
       - name: Make new keys and load invented students
         if: inputs.fresh
         env:
@@ -45,3 +53,15 @@ jobs:
           node scripts/setup.ts
           npx wrangler d1 execute educrm --remote --file seed.sql --yes
           node -e 'const v=Object.fromEntries(require("fs").readFileSync(".dev.vars","utf8").trim().split("\n").map(l=>[l.slice(0,l.indexOf("=")),l.slice(l.indexOf("=")+1).replace(/^"|"$/g,"")]));delete v.DEMO_PASSWORD;process.stdout.write(JSON.stringify(v))' | npx wrangler secret bulk
+      - name: Check the live app
+        env:
+          URL: ${{ steps.live.outputs.url }}
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          sleep 10
+          code() { curl -sS -m 20 -o /dev/null -w '%{http_code}' "$@"; }
+          echo "Home page: $(code "$URL/")   Student page: $(code "$URL/apply")   Not signed in: $(code "$URL/api/me")"
+          BODY=$(node -e 'console.log(JSON.stringify({email:"kabir@educrm.example",password:process.env.DEMO_PASSWORD}))')
+          JAR=$(mktemp)
+          for i in 1 2 3; do S=$(code -c "$JAR" -H 'content-type: application/json' -d "$BODY" "$URL/api/login"); echo "Sign in $i: $S"; test "$S" = 200; done
+          S=$(code -b "$JAR" "$URL/api/crm/today"); echo "Student data on an unregistered device: $S"; test "$S" = 403
