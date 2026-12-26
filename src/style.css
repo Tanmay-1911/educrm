@@ -39,7 +39,7 @@ label input, label select, label textarea { font-weight: 400; font-size: 1rem; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 
 .app { user-select: none; } .app input, .app textarea { user-select: text; }
-.watermark { position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: .075; }
+.watermark { position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: .05; }
 .top { background: var(--card); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 1rem; padding: .6rem 1.5rem; }
 .brand { display: flex; align-items: center; gap: .5rem; font-weight: 750; text-decoration: none; font-size: 1.1rem; }
 .top nav { display: flex; gap: .15rem; margin-right: auto; }

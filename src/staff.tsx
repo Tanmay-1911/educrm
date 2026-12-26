@@ -138,6 +138,6 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
 function Watermark({ text }: { text: string }) {
   const stamp = new Date().toLocaleDateString('en-IN')
   const safe = `${text} · ${stamp}`.replace(/[<>&"']/g, '')
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='420' height='190'><text x='10' y='150' transform='rotate(-18 10 150)' font-family='sans-serif' font-size='14' fill='#0d4a45'>${safe}</text></svg>`
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='520' height='250'><text x='10' y='200' transform='rotate(-18 10 200)' font-family='sans-serif' font-size='14' fill='#0d4a45'>${safe}</text></svg>`
   return <div className="watermark" aria-hidden="true" style={{ backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }} />
 }
