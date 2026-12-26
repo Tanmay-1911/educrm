@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api.ts'
-import { cap, CH, COURSES, Icon, Need, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
+import { Avatar, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
 
-const Row = ({ l, showOwner }: { l: Lead; showOwner?: boolean }) => (
-  <a className="row" href={'#/student/' + l.id}>
-    <span className="row-name"><b>{l.name}</b><small>{l.course}{l.city && ` · ${l.city}`}</small></span>
-    <Need l={l} />
-    <span className="row-src"><Icon name={l.source} />{CH[l.source]}</span>
-    <span className="row-end">{showOwner ? l.owner : cap(l.stage)}</span>
-  </a>
+const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
+  <div className={'rows ' + (owner ? 'with-owner' : '')}>
+    <div className="row row-head"><span>Student</span><span>Course</span><span>What is needed</span><span>Came from</span><span>Stage</span>{owner && <span>Counsellor</span>}</div>
+    {list.map((l) => (
+      <a key={l.id} className="row" href={'#/student/' + l.id}>
+        <span className="row-name"><Avatar name={l.name} /><span><b>{l.name}</b>{l.city && <small>{l.city}</small>}</span></span>
+        <span className="row-course">{l.course}</span>
+        <Need l={l} />
+        <span className={'row-src c-' + l.source}><Icon name={l.source} />{CH[l.source]}</span>
+        <span className="row-stage"><Stage s={l.stage} /></span>
+        {owner && <span className="row-owner">{l.owner ?? 'Nobody yet'}</span>}
+      </a>
+    ))}
+  </div>
 )
 
 export function Today({ me }: { me: User }) {
@@ -19,13 +26,18 @@ export function Today({ me }: { me: User }) {
     <>
       <h1>{data.leads.length ? `${me.name.split(' ')[0]}, start at the top` : 'All clear for now'}</h1>
       {!data.leads.length && <p className="muted">New messages and due follow-ups will show up here.</p>}
+      {data.leads.length > 0 && (
+        <div className="tiles">
+          {groups.map(([k, title]) => <a key={k} className={'tile t-' + k} href="#/today" onClick={(e) => { e.preventDefault(); document.getElementById('g-' + k)?.scrollIntoView({ behavior: 'smooth' }) }}><b>{data.leads.filter((l) => l.why === k).length}</b><span>{title}</span></a>)}
+        </div>
+      )}
       {groups.map(([k, title, sub]) => {
         const list = data.leads.filter((l) => l.why === k)
         return list.length > 0 && (
-          <section key={k}>
+          <section key={k} id={'g-' + k} className={'group t-' + k}>
             <h2>{title} <span className="count">{list.length}</span></h2>
             <p className="muted sub">{sub}</p>
-            <div className="rows">{list.map((l) => <Row key={l.id} l={l} showOwner={me.role !== 'counsellor'} />)}</div>
+            <Rows list={list} owner={me.role !== 'counsellor'} />
           </section>
         )
       })}
@@ -50,7 +62,7 @@ export function Board() {
       {fail && <p className="error" role="alert">{fail}</p>}
       <div className="board">
         {data.stages.map((c) => (
-          <section key={c.stage} className={'col ' + (over === c.stage ? 'over' : '')}
+          <section key={c.stage} className={'col s-' + c.stage + (over === c.stage ? ' over' : '')}
             onDragOver={(e) => { e.preventDefault(); setOver(c.stage) }} onDragLeave={() => setOver('')}
             onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id) void move(id, c.stage) }}>
             <h2>{cap(c.stage)} <span className="count">{c.total}</span></h2>
@@ -68,7 +80,7 @@ export function Board() {
   )
 }
 
-export function Students() {
+export function Students({ me }: { me: User }) {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
   const [stage, setStage] = useState('')
@@ -80,11 +92,13 @@ export function Students() {
       <h1>Students</h1>
       <div className="filters">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, course or full phone number" aria-label="Search students" />
-        <select value={stage} onChange={(e) => { setStage(e.target.value); setPage(0) }} aria-label="Stage"><option value="">All stages</option>{STAGES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}</select>
+      </div>
+      <div className="chips stages" role="group" aria-label="Stage">
+        {['', ...STAGES].map((s) => <button key={s} className={s && 's-' + s} aria-pressed={stage === s} onClick={() => { setStage(s); setPage(0) }}>{s ? cap(s) : 'All stages'}</button>)}
       </div>
       {!data ? <State error={error} /> : data.leads.length === 0 ? <p className="muted pad">No student matches. Check the spelling or clear the filter.</p> : (
         <>
-          <div className="rows">{data.leads.map((l) => <Row key={l.id} l={l} />)}</div>
+          <Rows list={data.leads} owner={me.role !== 'counsellor'} />
           <div className="pager">
             <button disabled={!page} onClick={() => setPage(page - 1)}>Back</button>
             <span>{page * data.size + 1} to {page * data.size + data.leads.length} of {data.total}</span>

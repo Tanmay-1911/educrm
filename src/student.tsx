@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
-import { ago, cap, CH, day, Icon, STAGES, State, useApi, when, type Lead, type User } from './ui.tsx'
+import { ago, Avatar, cap, CH, day, Icon, STAGES, State, useApi, when, type Lead, type User } from './ui.tsx'
 
 interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; form?: boolean }; simulated: number; created_at: number; by: string | null }
 interface Data { lead: Lead; events: Ev[]; can: { webchat: boolean; email: boolean; phone: boolean }; simulated: string[] }
 const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'video', 'note']
 
-export function Student({ id, me, demo }: { id: string; me: User; demo: boolean }) {
+export function Student({ id, me, demo, from }: { id: string; me: User; demo: boolean; from: string }) {
   const { data, error, reload } = useApi<Data>('/crm/leads/' + id, 8000)
   const [channel, setChannel] = useState('')
   const [msg, setMsg] = useState('')
@@ -39,29 +39,37 @@ export function Student({ id, me, demo }: { id: string; me: User; demo: boolean 
   const used = [...new Set(events.map((e) => e.channel))].filter((c) => c !== 'system')
 
   return (
+    <>
+    <a className="back" href={'#/' + from}><Icon name="back" />Back to {{ today: 'Today', pipeline: 'Pipeline' }[from] ?? 'Students'}</a>
+    <div className="student-head">
+      <Avatar name={l.name} />
+      <div><h1>{l.name}</h1><p className="muted">{l.course}{l.city && `, ${l.city}`}</p></div>
+      <ol className="steps" aria-label="Stage">
+        {STAGES.map((s, i) => <li key={s} className={`s-${s} ${s === l.stage ? 'now' : l.stage !== 'lost' && i < STAGES.indexOf(l.stage as never) ? 'past' : ''}`}><button disabled={busy} aria-pressed={s === l.stage} title={`Move to ${cap(s)}`} onClick={() => s !== l.stage && patch({ stage: s })}>{cap(s)}</button></li>)}
+      </ol>
+    </div>
     <div className="student">
       <aside>
-        <h1>{l.name}</h1>
-        <p className="muted">{l.course}{l.city && `, ${l.city}`}</p>
         <button className="primary big" disabled={!can.phone || busy || callAt !== null} onClick={() => setCallAt(Date.now())}><Icon name="call" />Call through EduCRM</button>
-        <dl>
+        <section><h2>Next step</h2><FollowUp key={l.next_action_at ?? 0} l={l} save={patch} busy={busy} /></section>
+        <section><h2>Contact</h2><dl>
           <dt>Phone</dt><dd className="mono">{l.phone ?? 'Not given'}</dd>
           <dt>Email</dt><dd className="mono">{l.email ?? 'Not given'}</dd>
+        </dl></section>
+        <section><h2>About this enquiry</h2><dl>
           <dt>Came from</dt><dd>{CH[l.source]}, {ago(l.created_at)} ago</dd>
           <dt>Consent</dt><dd>{l.consent_at ? `${day(l.consent_at)}. ${l.consent_by}` : 'Not recorded. Ask before you continue.'}</dd>
         </dl>
-        <label>Stage<select value={l.stage} disabled={busy} onChange={(e) => patch({ stage: e.target.value })}>{STAGES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}</select></label>
-        <FollowUp key={l.next_action_at ?? 0} l={l} save={patch} busy={busy} />
-        <Owner l={l} me={me} save={patch} />
+        <Owner l={l} me={me} save={patch} /></section>
       </aside>
       <section className="talk">
         <div className="chips" role="group" aria-label="Show channel">
           <button aria-pressed={!filter} onClick={() => setFilter('')}>Everything</button>
-          {used.map((c) => <button key={c} aria-pressed={filter === c} onClick={() => setFilter(c)}><Icon name={c} />{CH[c]}</button>)}
+          {used.map((c) => <button key={c} className={'c-' + c} aria-pressed={filter === c} onClick={() => setFilter(c)}><Icon name={c} />{CH[c]}</button>)}
         </div>
         <ol className="timeline">
           {shown.map((e) => (
-            <li key={e.id} className={`${e.direction} ${e.channel}`}>
+            <li key={e.id} className={`${e.direction} ${e.channel} c-${e.channel}`}>
               <span className="dot"><Icon name={e.channel} /></span>
               <div>
                 <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}</small>
@@ -88,6 +96,7 @@ export function Student({ id, me, demo }: { id: string; me: User; demo: boolean 
         )}
       </section>
     </div>
+    </>
   )
 }
 
@@ -110,7 +119,6 @@ function FollowUp({ l, save, busy }: { l: Lead; save: (x: object) => void; busy:
   const set = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(11, 0, 0, 0); save({ next_action: what, next_action_at: d.getTime() }) }
   return (
     <fieldset disabled={busy}>
-      <legend>Next step</legend>
       {l.next_action_at && <p className={l.next_action_at < Date.now() ? 'hot' : ''}>{l.next_action}, {day(l.next_action_at)}</p>}
       <input value={what} onChange={(e) => setWhat(e.target.value)} placeholder="Call about fees" aria-label="Next step" maxLength={120} />
       <div className="chips"><button onClick={() => set(1)}>Tomorrow</button><button onClick={() => set(3)}>In 3 days</button><button onClick={() => set(7)}>Next week</button>{l.next_action_at && <button onClick={() => save({ next_action_at: null })}>Done</button>}</div>

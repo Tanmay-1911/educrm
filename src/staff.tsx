@@ -3,7 +3,7 @@ import { api, enrol, onLocked, outside } from './api.ts'
 import { Board, Report, Students, Today, WalkIn } from './pages.tsx'
 import { Security } from './security.tsx'
 import { Student } from './student.tsx'
-import type { User } from './ui.tsx'
+import { Icon, type User } from './ui.tsx'
 
 interface Me { user: User; gate: string; ip: string; device: string | null; reviewer: boolean; demo: boolean }
 const ROLE = { counsellor: 'Counsellor', lead: 'Team lead', manager: 'Manager' }
@@ -21,6 +21,7 @@ export function Staff() {
 function Login({ done }: { done: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -32,13 +33,14 @@ function Login({ done }: { done: () => Promise<void> }) {
   return (
     <main className="door">
       <form className="door-card" onSubmit={submit}>
+        <a className="back" href="/apply"><Icon name="back" />Back to the student page</a>
         <img src="/icon.svg" alt="" width="44" />
         <h1>Sign in to EduCRM</h1>
         <label>Work email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
-        <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+        <label htmlFor="pw">Password</label>
+        <div className="reveal"><input id="pw" name="password" type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" spellCheck={false} required /><button type="button" aria-pressed={show} aria-controls="pw" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}<span className="sr"> password</span></button></div>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <p className="muted small">Are you a student? <a href="/apply">Ask about a course</a></p>
       </form>
     </main>
   )
@@ -60,6 +62,7 @@ function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   return (
     <main className="door">
       <div className="door-card wide">
+        <button className="back" onClick={() => void api('/logout', 'POST').finally(refresh)}><Icon name="back" />Back to sign in</button>
         <h1>{title}</h1>
         <p>Your password is right, but student data opens only on an office device, on the office network. This attempt was logged.</p>
         <ul className="checks">
@@ -78,7 +81,6 @@ function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
         {me.gate === 'pending' && <button className="primary" onClick={() => void refresh()}>Check again</button>}
         {me.gate === 'network' && outside.get() && <button className="primary" onClick={() => { outside.set(false); void refresh() }}>Go back inside the office</button>}
         {me.gate === 'network' && !outside.get() && <p className="muted">Your address is {me.ip}. A manager can add it under Security.</p>}
-        <button className="link" onClick={() => void api('/logout', 'POST').finally(refresh)}>Sign out</button>
       </div>
     </main>
   )
@@ -87,8 +89,9 @@ function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
 function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   const [hash, setHash] = useState(location.hash.slice(2) || 'today')
   const [adding, setAdding] = useState(false)
+  const [from, setFrom] = useState('students')
   useEffect(() => {
-    const go = () => { setHash(location.hash.slice(2) || 'today'); window.scrollTo(0, 0) }
+    const go = () => { setHash((old) => { if (!old.startsWith('student/')) setFrom(old); return location.hash.slice(2) || 'today' }); window.scrollTo(0, 0) }
     // A camera can still photograph a screen. These stop the easy routes and leave a record.
     const stop = (e: Event) => {
       if ((e.target as HTMLElement)?.closest?.('input,textarea')) return
@@ -122,8 +125,8 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
       <main className="page">
         {page === 'today' && <Today me={me.user} />}
         {page === 'pipeline' && <Board />}
-        {page === 'students' && <Students />}
-        {page === 'student' && id && <Student key={id} id={id} me={me.user} demo={me.demo} />}
+        {page === 'students' && <Students me={me.user} />}
+        {page === 'student' && id && <Student key={id} id={id} me={me.user} demo={me.demo} from={from} />}
         {page === 'report' && me.user.role !== 'counsellor' && <Report />}
         {page === 'security' && me.user.role === 'manager' && <Security />}
       </main>

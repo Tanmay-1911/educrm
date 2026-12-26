@@ -16,11 +16,14 @@ const PATHS: Record<string, string> = {
   video: 'M3 7h12v10H3V7Zm12 4 6-3v8l-6-3',
   walkin: 'M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 0v7m0-5-4 3m4-3 4 3m-4 2-3 7m3-7 3 7',
   note: 'M5 4h14v11l-5 5H5V4Zm9 16v-5h5',
+  back: 'M19 12H5m6-6-6 6 6 6',
   system: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5v-9Z',
 }
 export const Icon = ({ name }: { name: string }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name] ?? PATHS.note} /></svg>
 )
+export const Stage = ({ s }: { s: string }) => <span className={'stage s-' + s}>{cap(s)}</span>
+export const Avatar = ({ name }: { name: string }) => <span className="avatar" aria-hidden="true">{name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 export function ago(t: number) {

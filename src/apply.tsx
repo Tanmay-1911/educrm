@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { COURSES } from './ui.tsx'
+import { COURSES, Icon } from './ui.tsx'
 
 async function call(path: string, method: string, data?: unknown, token?: string) {
   const r = await fetch('/api/public' + path, { method, headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...(token ? { 'x-chat-token': token } : {}) }, body: data ? JSON.stringify(data) : undefined })
@@ -27,6 +27,7 @@ export function Apply() {
   return (
     <main className="apply">
       <div className="apply-intro">
+        <a className="back" href="/"><Icon name="back" />Back to staff sign in</a>
         <img src="/icon.svg" alt="" width="44" />
         <h1>Find the right course with a real counsellor</h1>
         <p>Tell us what you want to study. You can chat now or ask for a call.</p>
