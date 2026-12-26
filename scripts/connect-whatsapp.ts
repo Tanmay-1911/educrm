@@ -19,3 +19,4 @@ if (info) console.log(`WhatsApp token: valid ${info.data?.is_valid}, right app $
 await new Promise((done) => setTimeout(done, 8000))
 await ask('address for incoming messages', appId + '/subscriptions', appKey, { object: 'whatsapp_business_account', callback_url: env('APP_URL') + '/api/hooks/whatsapp', verify_token: env('WHATSAPP_VERIFY_TOKEN'), fields: 'messages' })
 await ask('account linked to the app', account + '/subscribed_apps', token, {})
+export {}
