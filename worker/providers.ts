@@ -75,7 +75,7 @@ export async function sendSms(env: Env, to: string, body: string) {
     method: 'POST',
     headers: { authorization: 'Basic ' + btoa(`${env.SMS_USER}:${env.SMS_PASSWORD}`), 'content-type': 'application/json' },
     // After an hour a waiting message is dropped, so a phone that was off does not send old news.
-    body: JSON.stringify({ textMessage: { text: body }, phoneNumbers: [to], ttl: 3600, withDeliveryReport: true }),
+    body: JSON.stringify({ textMessage: { text: body }, phoneNumbers: [to], ttl: 3600, withDeliveryReport: true, simNumber: Number(env.SMS_SIM) || undefined }),
   })
   const j = (await r.json().catch(() => null)) as { id?: string } | null
   if (!r.ok || !j?.id) throw new Error(`The SMS gateway answered ${r.status}`)

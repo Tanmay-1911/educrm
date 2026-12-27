@@ -19,6 +19,8 @@ export interface Env {
   SMS_SIGNING_KEY?: string
   /** Numbers the demo may text first, separated by commas. */
   SMS_NUMBERS?: string
+  /** SIM slot on a phone with two SIMs, 1 or 2. */
+  SMS_SIM?: string
   SMS_API?: string
 }
 export type Role = 'counsellor' | 'lead' | 'manager'

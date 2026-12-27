@@ -11,7 +11,7 @@ import { b64, hmacSign, sha256, signingText } from '../worker/crypto.ts'
 
 const PORT = 8799, MOCK = 8798, BASE = `http://localhost:${PORT}`
 const vars = Object.fromEntries(readFileSync('.dev.vars', 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/"/g, '')]))
-const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify', SMS_API: `http://localhost:${MOCK}`, SMS_USER: 'u', SMS_PASSWORD: 'p', SMS_SIGNING_KEY: 'test-sms', SMS_NUMBERS: '+919812300011' }
+const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify', SMS_API: `http://localhost:${MOCK}`, SMS_USER: 'u', SMS_PASSWORD: 'p', SMS_SIGNING_KEY: 'test-sms', SMS_NUMBERS: '+919812300011', SMS_SIM: '1' }
 const dir = mkdtempSync(join(tmpdir(), 'educrm-'))
 const got: { url: string; auth?: string; body: any }[] = []
 let refuse = false
@@ -112,7 +112,7 @@ test('SMS: only messages meant for us are kept, and real SMS never goes to a str
   const events = async () => (await m('/crm/leads/' + id)).json.events.filter((e: any) => e.channel === 'sms')
   assert.equal((await events()).length, 2)
   assert.deepEqual((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'sms', body: 'Yes it is' })).json, { status: 'sent', simulated: false })
-  assert.equal(got.at(-1)!.url, '/3rdparty/v1/messages'); assert.deepEqual(got.at(-1)!.body.phoneNumbers, ['+919812300012']); assert.equal(got.at(-1)!.auth, 'Basic ' + btoa('u:p'))
+  assert.equal(got.at(-1)!.url, '/3rdparty/v1/messages'); assert.deepEqual(got.at(-1)!.body.phoneNumbers, ['+919812300012']); assert.equal(got.at(-1)!.body.simNumber, 1); assert.equal(got.at(-1)!.auth, 'Basic ' + btoa('u:p'))
   await hook('sms:delivered', { messageId: 'sms1' })
   const out = async () => (await events()).find((e: any) => e.direction === 'out').meta
   assert.equal((await out()).status, 'delivered')
