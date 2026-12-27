@@ -15,6 +15,8 @@ for (const k of ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_ID', 'WHATSAPP_APP_SECRET', '
 await ask('number', env('WHATSAPP_PHONE_ID') + '?fields=id', token)
 // Says in Meta's own words whether anything stops this number from sending.
 const state = await ask('sending state', env('WHATSAPP_PHONE_ID') + '?fields=status,name_status,code_verification_status,quality_rating,account_mode,health_status', token)
+const acct = await ask('account state', account + '?fields=account_review_status,business_verification_status,status,country,ownership_type', token)
+if (acct) console.log('WhatsApp account: ' + JSON.stringify(acct))
 if (state) console.log('WhatsApp state: ' + JSON.stringify({ ...state, id: undefined }))
 const info = await ask('app secret', 'debug_token?input_token=' + encodeURIComponent(token), appKey)
 if (info) console.log(`WhatsApp token: valid ${info.data?.is_valid}, right app ${info.data?.app_id === appId}, expires ${info.data?.expires_at ? new Date(info.data.expires_at * 1000).toISOString() : 'never'}, may ${(info.data?.scopes ?? []).join(' ')}`)

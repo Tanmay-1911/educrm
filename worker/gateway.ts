@@ -110,7 +110,8 @@ export async function report(env: Env, r: { externalId: string; status: string; 
   const row = await env.DB.prepare(
     "UPDATE events SET meta=json_set(meta,'$.status',?,'$.step',?,'$.code',?) WHERE external_id=? AND COALESCE(json_extract(meta,'$.step'),0)<? RETURNING lead_id",
   ).bind(r.status, r.step, r.code, r.externalId, r.step).first<{ lead_id: string }>()
-  if (row) await env.DB.prepare('UPDATE leads SET v=v+1 WHERE id=?').bind(row.lead_id).run()
+  // A reply that never arrived is no reply, so the student goes back to waiting.
+  if (row) await env.DB.prepare('UPDATE leads SET v=v+1, waiting_since=CASE WHEN ? THEN COALESCE(waiting_since,?) ELSE waiting_since END WHERE id=?').bind(r.status === 'failed' ? 1 : 0, Date.now(), row.lead_id).run()
 }
 
 export async function send(env: Env, v: Vault, m: { leadId: string; channel: Channel; body: string; userId: string; meta?: Record<string, unknown> }) {

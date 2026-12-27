@@ -84,6 +84,7 @@ test('WhatsApp: Meta can verify the address, a signed message arrives once, and 
   assert.equal((await wa()).status, 'read', 'a late report does not undo a newer one')
   await status('failed', [{ code: 131026 }])
   assert.deepEqual([(await wa()).status, (await wa()).code], ['failed', 131026])
+  assert.ok((await m('/crm/leads/' + id)).json.lead.waiting_since, 'the student is waiting again')
   refuse = true
   const failed = await m(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Not delivered' })
   refuse = false
