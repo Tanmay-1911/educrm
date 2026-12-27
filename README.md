@@ -9,7 +9,7 @@ Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 | What | Link |
 |---|---|
 | Live app | https://educrm.tanmayrahangdale11.workers.dev |
-| 3-minute video | _to be added_ |
+| 3-minute video | https://drive.google.com/file/d/137oe9nP_WOc46qxbyYaI_1iBuuWAel4w/view?usp=sharing |
 | One-page security note | [docs/SECURITY.md](docs/SECURITY.md) |
 | Cost per user sheet | [docs/cost-per-user.xlsx](docs/cost-per-user.xlsx) |
 | Tech stack brief | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
