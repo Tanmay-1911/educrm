@@ -181,7 +181,11 @@ crm.get('/today', async (c) => {
     pick('new', `${sc.sql} AND l.stage='new' AND l.waiting_since IS NULL AND (l.next_action_at IS NULL OR l.next_action_at>=?)`, 'COALESCE(l.waiting_since,l.next_action_at,l.created_at)', endOfDay),
   ])
   await logList(c, 'Today')
-  const leads = parts.flatMap((p) => p.results).slice(0, PAGE)
+  // Twenty at a time, as on every list, but a pile of replies must not hide the follow-ups and new students.
+  const n = parts.map((p) => p.results.length)
+  const show = n.map((x) => Math.min(x, 5))
+  n.forEach((x, i) => { show[i] += Math.min(x - show[i], PAGE - show.reduce((a, b) => a + b, 0)) })
+  const leads = parts.flatMap((p, i) => p.results.slice(0, show[i]))
   const waiting = c.req.query('preview') === '1' ? leads.filter((l) => l.why === 'reply') : []
   if (waiting.length) {
     // The start of each waiting student's last message, with any number or email hidden as usual.
@@ -192,7 +196,7 @@ crm.get('/today', async (c) => {
       if (e) Object.assign(l, { via: e.channel, preview: redact(await v.open(e.body_enc)).slice(0, 90) })
     }))
   }
-  return c.json({ pulse, leads })
+  return c.json({ pulse, leads, found: { reply: n[0], follow: n[1], new: n[2] } })
 })
 
 crm.get('/leads', async (c) => {

@@ -96,6 +96,9 @@ test('each role sees only its own students and pages', async () => {
   const [k, a, m] = await Promise.all([staff('kabir'), staff('arjun'), staff('meera')])
   const [nk, na, nm] = (await Promise.all([k, a, m].map((c) => c.raw('/crm/leads')))).map((r) => r.json.total)
   assert.ok(nk < na && na < nm, `${nk} ${na} ${nm}`)
+  const today = (await m.raw('/crm/today')).json
+  assert.ok(today.leads.length <= 20, 'never more than twenty at a time')
+  for (const why of ['reply', 'follow', 'new']) assert.ok(today.leads.filter((l: any) => l.why === why).length >= Math.min(5, today.found[why]), `${why} is never crowded out`)
   const every = (await k.raw('/crm/leads')).json, few = (await k.raw('/crm/leads?stage=contacted')).json
   assert.equal(Object.values(every.counts as Record<string, number>).reduce((x, y) => x + y, 0), nk, 'the stage counts cover only this person\u2019s students')
   assert.equal(few.total, every.counts.contacted ?? 0); assert.equal(few.all, nk)

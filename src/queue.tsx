@@ -4,13 +4,16 @@ import { ago, Avatar, Icon, State, useApi, whenFull, type Lead } from './ui.tsx'
 export interface Item extends Lead { preview?: string; via?: string }
 /** Shown as "4 h" or more, which rounds from three and a half. */
 export const LATE_MS = 3.5 * 3600_000
+/** How many the server found in each group. It looks for at most 20. */
+export type Found = Record<string, number>
+export const tally = (n = 0) => (n >= 20 ? '20+' : n)
 const NAMES: Record<string, string> = { today: 'Today', pipeline: 'Pipeline' }
 export const Back = ({ from, className = '' }: { from: string; className?: string }) =>
   <a className={'back ' + className} href={'#/' + from}><Icon name="back" />Back to {NAMES[from] ?? 'Students'}</a>
 
 /** Who needs this person next. It stays beside the open student, so the next one is a click away. */
 export function Queue({ active, from }: { active: string; from: string }) {
-  const { data, error, reload } = useApi<{ leads: Item[]; pulse: string }>('/crm/today?preview=1')
+  const { data, error, reload } = useApi<{ leads: Item[]; found: Found; pulse: string }>('/crm/today?preview=1')
   const at = useRef(0)
   useEffect(() => { at.current = Date.now() }, [data])
   // The open student's own check also says when this list has changed, so the list never has to ask.
@@ -31,7 +34,7 @@ export function Queue({ active, from }: { active: string; from: string }) {
         const list = data.leads.filter((l) => l.why === k)
         return list.length > 0 && (
           <section key={k}>
-            <h2>{title} <span className="count">{list.length}</span></h2>
+            <h2>{title} <span className="count">{tally(data.found[k])}</span></h2>
             {list.map((l) => {
               const late = !!l.waiting_since && Date.now() - l.waiting_since >= LATE_MS
               return (

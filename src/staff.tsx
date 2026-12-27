@@ -108,7 +108,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   const [page, id] = hash.split('/')
   const nav = [['today', 'Today'], ['pipeline', 'Pipeline'], ['students', 'Students'], ...(me.user.role !== 'counsellor' ? [['report', 'Team']] : []), ...(me.user.role === 'manager' ? [['security', 'Security']] : [])]
   return (
-    <div className={'app' + (page === 'student' && id ? ' full' : '')}>
+    <div className={'app' + ((page === 'student' && id) || page === 'today' ? ' full' : '')}>
       <Watermark text={`${me.user.name} · ${me.device}`} />
       <header className="top">
         <a className="brand" href="#/today"><img src="/icon.svg" alt="" width="26" />EduCRM</a>
@@ -127,7 +127,7 @@ function Shell({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
           <Queue active={id} from={from} />
           <Student key={id} id={id} me={me.user} demo={me.demo} from={from} />
         </main>
-      ) : <main className="page">
+      ) : <main className={'page' + (page === 'today' ? ' still' : '')}>
         {page === 'today' && <Today me={me.user} />}
         {page === 'pipeline' && <Board />}
         {page === 'students' && <Students me={me.user} stage={(STAGES as readonly string[]).includes(id) ? id : ''} />}

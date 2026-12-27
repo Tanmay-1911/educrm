@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api.ts'
-import { LATE_MS, type Item } from './queue.tsx'
+import { LATE_MS, tally, type Found, type Item } from './queue.tsx'
 import { ago, Avatar, byLength, whenFull, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
 
 const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
@@ -22,19 +22,19 @@ const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
 const DAY_PLAN = [['reply', 'Reply first', 'Reply', 'Nobody is waiting for a reply.'], ['follow', 'Follow up today', 'Open', 'No follow-ups due today.'], ['new', 'Say hello', 'Say hello', 'No new students to greet.']]
 /** The day in three columns, most urgent on the left. Red is used for one thing only: this is late. */
 export function Today({ me }: { me: User }) {
-  const { data, error } = useApi<{ leads: Item[] }>('/crm/today?preview=1', '', (d) => whenFull(d.leads.length))
+  const { data, error } = useApi<{ leads: Item[]; found: Found }>('/crm/today?preview=1', '', (d) => whenFull(d.leads.length))
   if (!data) return <State error={error} />
-  const n = data.leads.length, hour = new Date().getHours()
+  const found = Object.values(data.found), n = found.reduce((a, b) => a + b, 0), more = found.some((x) => x >= 20), hour = new Date().getHours()
   return (
     <>
       <h1>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {me.name.split(' ')[0]}</h1>
-      <p className="muted">{n ? `${n >= 20 ? 'More than 20' : n} ${n === 1 ? 'student needs' : 'students need'} ${me.role === 'counsellor' ? 'you' : 'a counsellor'} today.` : 'All clear for now. New messages and due follow-ups will show up here.'}</p>
+      <p className="muted">{n ? `${more ? 'At least ' : ''}${n} ${n === 1 ? 'student needs' : 'students need'} ${me.role === 'counsellor' ? 'you' : 'a counsellor'} today.` : 'All clear for now. New messages and due follow-ups will show up here.'}</p>
       <div className="day">
         {DAY_PLAN.map(([k, title, verb, none]) => {
           const list = data.leads.filter((l) => l.why === k)
           return (
-            <section key={k} className={'t-' + k}>
-              <h2>{title} <span className="count">{list.length}</span></h2>
+            <section key={k} className={'t-' + k} aria-label={title}>
+              <h2>{title} <span className="count">{tally(data.found[k])}</span></h2>
               {!list.length && <p className="muted small">{none}</p>}
               {list.map((l, i) => {
                 const late = !!l.waiting_since && Date.now() - l.waiting_since >= LATE_MS
@@ -48,6 +48,7 @@ export function Today({ me }: { me: User }) {
                   </a>
                 )
               })}
+              {data.found[k] > list.length && <p className="muted small">Showing the first {list.length}. The next ones appear as you work through these.</p>}
             </section>
           )
         })}
