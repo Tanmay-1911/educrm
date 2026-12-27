@@ -31,6 +31,6 @@ Uses the open source [SMS Gateway for Android](https://github.com/capcom6/androi
 
 1. Install `app-release.apk` on an Android phone. The newest release may have no `.apk`; [version 1.80.1](https://github.com/capcom6/android-sms-gateway/releases/tag/v1.80.1) has one. Allow SMS access, turn on **Cloud Server**, press **Start Service** and choose **Sign Up**. Leave the encryption passphrase empty, so the app does not copy received SMS to its own server.
 2. Add GitHub secrets: `SMS_USER` and `SMS_PASSWORD` (shown in the app), `SMS_SIGNING_KEY` (Settings, Webhooks) and `SMS_NUMBERS` (numbers the demo may text first, separated by commas). Deploy. The deploy tells the gateway where to report.
-3. Text the phone from another number, starting with `EDUCRM`. The message appears in EduCRM.
+3. Sending works now. Receiving is off, because a personal phone also gets private SMS and bank codes. On a phone used only for the office, add the secret `SMS_RECEIVE` with the value `yes` and deploy again. Then text that phone, starting with `EDUCRM`.
 
-**Limits kept in code:** the phone passes on every SMS it receives, so EduCRM drops, unsaved, anything that is not from a known student and does not start with `EDUCRM`. Real SMS goes only to `SMS_NUMBERS` and to students who texted first, at most 50 a day.
+**Limits kept in code:** with receiving on, the phone passes on every SMS it gets, so EduCRM drops, unsaved, anything that is not from a known student and does not start with `EDUCRM`. Real SMS goes only to `SMS_NUMBERS` and to students who texted first, at most 50 a day.

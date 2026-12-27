@@ -66,6 +66,7 @@ jobs:
           SMS_PASSWORD: ${{ secrets.SMS_PASSWORD }}
           SMS_SIGNING_KEY: ${{ secrets.SMS_SIGNING_KEY }}
           SMS_NUMBERS: ${{ secrets.SMS_NUMBERS }}
+          SMS_RECEIVE: ${{ secrets.SMS_RECEIVE }}
           # Public ids of the Meta app and its WhatsApp account, not keys.
           WHATSAPP_APP_ID: '1856050555632434'
           WHATSAPP_ACCOUNT_ID: '1907519280377457'

@@ -26,7 +26,7 @@ Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 | Video and voice calls in the browser, with a student who has web chat open | Real |
 | Email | **Real, both ways**, through a Gmail account on the live app |
 | WhatsApp | **Receiving is real** on the live app. Replies are sent to Meta, but Meta does not deliver them until it has verified a registered business, which this demo does not have. The app shows "Not delivered" with that reason |
-| SMS | Real code, through an Android phone. Real SMS goes only to students who texted first and to listed test numbers |
+| SMS | Real code, through an Android phone. Receiving is built but off by default, to keep a personal phone's messages private. Real SMS goes only to students who texted first and to listed test numbers |
 | Without the keys | Email, WhatsApp and SMS are simulated until an account is connected, see [docs/CHANNELS.md](docs/CHANNELS.md). The yellow bar in the app names what is simulated at that moment |
 | Calls to a phone number | **Simulated**, and labelled so on screen. |
 | Messages to the 64 invented students | Always simulated, so a made-up number is never contacted. |
