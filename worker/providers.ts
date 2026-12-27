@@ -86,9 +86,9 @@ export async function sendSms(env: Env, to: string, body: string) {
 export const smsSigned = async (key: string, raw: string, time: string, sig: string) =>
   /^\d{10}$/.test(time) && Math.abs(Date.now() / 1000 - Number(time)) < 300 && hexSigned(key, raw + time, sig)
 
-export function smsEvent(b: any): { in: { id: string; phone: string; body: string } } | { report: { externalId: string; status: string; step: number; code: null } } | null {
+export function smsEvent(b: any): { in: { id: string; phone: string; body: string } } | { report: { externalId: string; status: string; step: number; code: null; reason?: string } } | null {
   const p = b?.payload
   if (b?.event === 'sms:received' && typeof b.id === 'string' && typeof p?.message === 'string') return { in: { id: b.id, phone: String(p.sender ?? p.phoneNumber ?? ''), body: p.message } }
   const status = b?.event === 'sms:delivered' ? 'delivered' : b?.event === 'sms:failed' ? 'failed' : null
-  return status && typeof p?.messageId === 'string' ? { report: { externalId: smsId(p.messageId), status, step: STEPS.indexOf(status), code: null } } : null
+  return status && typeof p?.messageId === 'string' ? { report: { externalId: smsId(p.messageId), status, step: STEPS.indexOf(status), code: null, reason: typeof p.reason === 'string' ? (/\(([^)]+)\)/.exec(p.reason)?.[1] ?? p.reason).slice(0, 120) : undefined } } : null
 }

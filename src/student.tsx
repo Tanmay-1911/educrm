@@ -4,7 +4,7 @@ import { LiveCall } from './call.tsx'
 import { Back, LATE_MS } from './queue.tsx'
 import { ago, Avatar, cap, CH, day, Icon, STAGES, State, useApi, when, type Lead, type User } from './ui.tsx'
 
-interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; code?: number | null; form?: boolean }; simulated: number; created_at: number; by: string | null }
+interface Ev { id: string; channel: string; direction: 'in' | 'out' | 'internal'; body: string; meta: { minutes?: number; status?: string; code?: number | null; reason?: string | null; form?: boolean }; simulated: number; created_at: number; by: string | null }
 interface Data { lead: Lead; events: Ev[]; can: { webchat: boolean; live: boolean; email: boolean; phone: boolean }; simulated: string[] }
 const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'note']
 
@@ -18,10 +18,10 @@ const WHY: Record<number, string> = {
   130497: 'Meta does not let our account message this country',
 }
 /** What the phone or WhatsApp says happened to a message we sent. */
-function Delivery({ sms, status, code }: { sms: boolean; status?: string; code?: number | null }) {
+function Delivery({ sms, status, code, reason }: { sms: boolean; status?: string; code?: number | null; reason?: string | null }) {
   if (sms && status === 'sent') return <>Given to the office phone</>
   if (status !== 'failed') return <>{cap(status ?? 'sent')}</>
-  if (sms) return <b className="hot">Not delivered. The office phone could not send it. Check its SIM</b>
+  if (sms) return <b className="hot">Not delivered. The office phone could not send it. {reason || 'Check its SIM'}</b>
   return <b className="hot">Not delivered. {(code && WHY[code]) || `Meta error ${code ?? 'unknown'}`}</b>
 }
 

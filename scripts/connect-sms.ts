@@ -24,4 +24,7 @@ if (hooks) {
     console.log(r.ok ? `SMS ${h.event}: disconnected` : `::warning::SMS ${h.event}: could not disconnect, ${r.status}`)
   }
 }
+// Why recent messages failed, without their text or numbers.
+const recent = await ask('messages?limit=5')
+if (Array.isArray(recent)) for (const m of recent) console.log(`SMS message ${m.state}: ${(m.recipients ?? []).map((r: any) => r.error ?? 'no error').join(', ').replace(/\d{6,}/g, '[number]')}`)
 export {}

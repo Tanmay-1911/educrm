@@ -114,7 +114,10 @@ test('SMS: only messages meant for us are kept, and real SMS never goes to a str
   assert.deepEqual((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'sms', body: 'Yes it is' })).json, { status: 'sent', simulated: false })
   assert.equal(got.at(-1)!.url, '/3rdparty/v1/messages'); assert.deepEqual(got.at(-1)!.body.phoneNumbers, ['+919812300012']); assert.equal(got.at(-1)!.auth, 'Basic ' + btoa('u:p'))
   await hook('sms:delivered', { messageId: 'sms1' })
-  assert.equal((await events()).find((e: any) => e.direction === 'out').meta.status, 'delivered')
+  const out = async () => (await events()).find((e: any) => e.direction === 'out').meta
+  assert.equal((await out()).status, 'delivered')
+  await hook('sms:failed', { messageId: 'sms1', reason: 'No service' })
+  assert.equal((await out()).reason, 'No service')
 
   for (const phone of ['9812300011', '9812300014']) await pub('/enquiry', { name: 'Sms Test', phone, course: 'BCA', consent: true, adult: true })
   const send = async (phone: string) => (await m(`/crm/leads/${await find(m, phone)}/send`, 'POST', { channel: 'sms', body: 'Hello' })).status
