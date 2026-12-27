@@ -138,18 +138,31 @@ const Bars = ({ title, rows, name }: { title: string; rows: { k: string; n: numb
 export function Report() {
   const { data, error } = useApi<any>('/crm/report')
   if (!data) return <State error={error} />
+  const sum = (k: string): number => data.people.reduce((n: number, p: any) => n + (p[k] ?? 0), 0)
+  const most = Math.max(1, ...data.people.map((p: any) => p.open ?? 0))
+  const people: any[] = [...data.people].sort((a, b) => b.overdue - a.overdue || b.waiting - a.waiting || b.open - a.open)
   const order = (a: { k: string }, b: { k: string }) => STAGES.indexOf(a.k as never) - STAGES.indexOf(b.k as never)
   return (
     <>
       <h1>Team</h1>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Counsellor</th><th>Team</th><th className="num">Open</th><th className="num">Waiting for a reply</th><th className="num">Late follow-ups</th><th className="num">Admitted</th></tr></thead>
-          <tbody>{data.people.map((p: any) => (
-            <tr key={p.id}><td><b>{p.name}</b></td><td>{p.team}</td><td className="num">{p.open ?? 0}</td><td className={'num ' + (p.waiting ? 'hot' : '')}>{p.waiting ?? 0}</td><td className={'num ' + (p.overdue ? 'hot' : '')}>{p.overdue ?? 0}</td><td className="num">{p.admitted ?? 0} of {p.total}</td></tr>
-          ))}</tbody>
-        </table>
+      <div className="tiles">
+        {[['open', 'open students'], ['waiting', 'waiting for a reply'], ['overdue', 'late follow-ups'], ['admitted', 'admitted']].map(([k, label]) => (
+          <p key={k} className={k === 'overdue' && sum(k) ? 'bad' : ''}><b>{sum(k)}</b>{label}</p>
+        ))}
       </div>
+      <div className="head"><h2>Counsellors</h2><span className="muted small">Whoever needs help most comes first</span></div>
+      <div className="people">{people.map((p) => (
+        <section key={p.id} className="panel" aria-label={p.name}>
+          <div className="todo-who"><Avatar name={p.name} /><span><b>{p.name}</b><small>{p.team}</small></span></div>
+          <dl>
+            <div><dt>Open students</dt><dd>{p.open ?? 0}</dd></div>
+            <div className="load" aria-hidden="true"><i style={{ width: `${((p.open ?? 0) / most) * 100}%` }} /></div>
+            <div><dt>Waiting for a reply</dt><dd>{p.waiting ?? 0}</dd></div>
+            <div><dt>Late follow-ups</dt><dd className={p.overdue ? 'hot' : ''}>{p.overdue ?? 0}</dd></div>
+            <div><dt>Admitted</dt><dd>{p.admitted ?? 0}</dd></div>
+          </dl>
+        </section>
+      ))}</div>
       <div className="three">
         <Bars title="Students by stage" rows={[...data.stages].sort(order)} name={cap} />
         <Bars title="Where students come from" rows={data.sources} name={(k) => CH[k]} />
