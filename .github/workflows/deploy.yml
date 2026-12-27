@@ -66,6 +66,12 @@ jobs:
           SMS_PASSWORD: ${{ secrets.SMS_PASSWORD }}
           SMS_SIGNING_KEY: ${{ secrets.SMS_SIGNING_KEY }}
           SMS_NUMBERS: ${{ secrets.SMS_NUMBERS }}
+          EXOTEL_SID: ${{ secrets.EXOTEL_SID }}
+          EXOTEL_KEY: ${{ secrets.EXOTEL_KEY }}
+          EXOTEL_TOKEN: ${{ secrets.EXOTEL_TOKEN }}
+          EXOTEL_NUMBER: ${{ secrets.EXOTEL_NUMBER }}
+          COUNSELLOR_PHONE: ${{ secrets.COUNSELLOR_PHONE }}
+          APP_URL: ${{ steps.live.outputs.url }}
           SMS_RECEIVE: ${{ secrets.SMS_RECEIVE }}
           # The phone's first SIM slot. The app needs the Phone permission to choose a SIM.
           SMS_SIM: '1'
@@ -73,7 +79,7 @@ jobs:
           WHATSAPP_APP_ID: '1856050555632434'
           WHATSAPP_ACCOUNT_ID: '1907519280377457'
         run: |
-          node -e 'const o={};for(const k of ["EMAIL_SCRIPT_URL","EMAIL_SCRIPT_SECRET","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_APP_SECRET","WHATSAPP_VERIFY_TOKEN","SMS_USER","SMS_PASSWORD","SMS_SIGNING_KEY","SMS_NUMBERS","SMS_SIM"])if(process.env[k])o[k]=process.env[k].trim();console.error("Saved keys: "+(Object.keys(o).join(", ")||"none"));require("fs").writeFileSync("/tmp/channels.json",JSON.stringify(o))'
+          node -e 'const o={};for(const k of ["EMAIL_SCRIPT_URL","EMAIL_SCRIPT_SECRET","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_APP_SECRET","WHATSAPP_VERIFY_TOKEN","SMS_USER","SMS_PASSWORD","SMS_SIGNING_KEY","SMS_NUMBERS","SMS_SIM","EXOTEL_SID","EXOTEL_KEY","EXOTEL_TOKEN","EXOTEL_NUMBER","COUNSELLOR_PHONE","APP_URL"])if(process.env[k])o[k]=process.env[k].trim();console.error("Saved keys: "+(Object.keys(o).join(", ")||"none"));require("fs").writeFileSync("/tmp/channels.json",JSON.stringify(o))'
           if [ "$(cat /tmp/channels.json)" != "{}" ]; then npx wrangler secret bulk /tmp/channels.json; fi
           rm -f /tmp/channels.json
           if [ -n "$EMAIL_SCRIPT_URL" ]; then

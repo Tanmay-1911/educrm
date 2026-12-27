@@ -22,6 +22,16 @@ export interface Env {
   /** SIM slot on a phone with two SIMs, 1 or 2. */
   SMS_SIM?: string
   SMS_API?: string
+  EXOTEL_SID?: string
+  EXOTEL_KEY?: string
+  EXOTEL_TOKEN?: string
+  /** The Exotel number that both people see. */
+  EXOTEL_NUMBER?: string
+  /** The phone that rings first, on the counsellor's side. */
+  COUNSELLOR_PHONE?: string
+  EXOTEL_API?: string
+  /** This app's own address, for call reports. */
+  APP_URL?: string
 }
 export type Role = 'counsellor' | 'lead' | 'manager'
 export interface User { id: string; name: string; email: string; role: Role; team_id: string | null }

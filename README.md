@@ -26,9 +26,9 @@ Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 | Video and voice calls in the browser, with a student who has web chat open | Real |
 | Email | **Real, both ways**, through a Gmail account on the live app |
 | WhatsApp | **Receiving is real** on the live app. Replies are sent to Meta, but Meta does not deliver them until it has verified a registered business, which this demo does not have. The app shows "Not delivered" with that reason |
-| SMS | Real code, through an Android phone. Receiving is built but off by default, to keep a personal phone's messages private. Real SMS goes only to students who texted first and to listed test numbers |
+| SMS | Real code, through an Android phone. Sending is confirmed on real phones. Receiving is built but off by default, to keep a personal phone's messages private. Real SMS goes only to students who texted first and to listed test numbers |
 | Without the keys | Email, WhatsApp and SMS are simulated until an account is connected, see [docs/CHANNELS.md](docs/CHANNELS.md). The yellow bar in the app names what is simulated at that moment |
-| Calls to a phone number | **Simulated**, and labelled so on screen. |
+| Calls to a phone number | Real code, through Exotel, tested against a stand-in. **Simulated**, and labelled so on screen, until an Exotel account is connected, and always for numbers that are not on the test list |
 | Messages to the 64 invented students | Always simulated, so a made-up number is never contacted. |
 
 ## Try it
@@ -69,7 +69,7 @@ flowchart LR
 |---|---|
 | `worker/access.ts` | The access check, roles, log and rate limits |
 | `worker/gateway.ts` | The one gateway, allocation and channel adapters |
-| `worker/providers.ts` | Gmail, WhatsApp and SMS |
+| `worker/providers.ts` | Gmail, WhatsApp, SMS and Exotel |
 | `worker/calls.ts` | Introduces the two browsers for a live call |
 | `integrations/gmail.gs` | The script that runs inside the Gmail account |
 | `worker/privacy.ts` | Masking, and hiding of numbers typed inside messages |
@@ -92,7 +92,7 @@ npm run dev                                                    # http://localhos
 
 The demo password and reviewer code are in `.dev.vars`, which Git ignores.
 
-Tests: `npm test` checks masking and network rules. With the app running, `npm run test:api` attacks it: stolen cookies, replayed requests, wrong roles, full numbers in responses, bulk opening. `npm run test:channels` checks email, WhatsApp and browser calls against stand-ins for Gmail and Meta.
+Tests: `npm test` checks masking and network rules. With the app running, `npm run test:api` attacks it: stolen cookies, replayed requests, wrong roles, full numbers in responses, bulk opening. `npm run test:channels` checks email, WhatsApp, SMS, phone and browser calls against stand-ins for the companies.
 
 ## Put it online
 
@@ -103,7 +103,7 @@ For a real office: set `DEMO_MODE` to `false`, add the office's internet address
 
 ## Connect a real channel
 
-Email, WhatsApp and SMS: follow [docs/CHANNELS.md](docs/CHANNELS.md).
+Email, WhatsApp, SMS and phone calls: follow [docs/CHANNELS.md](docs/CHANNELS.md).
 
 Any other: write its call in `worker/providers.ts`, pick it in `adapter()` in `worker/gateway.ts`, and point the provider's webhook, through a small signing step, at `POST /api/gateway/<channel>`. The student's number is decrypted only inside that call.
 

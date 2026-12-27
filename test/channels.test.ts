@@ -11,7 +11,7 @@ import { b64, hmacSign, sha256, signingText } from '../worker/crypto.ts'
 
 const PORT = 8799, MOCK = 8798, BASE = `http://localhost:${PORT}`
 const vars = Object.fromEntries(readFileSync('.dev.vars', 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/"/g, '')]))
-const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify', SMS_API: `http://localhost:${MOCK}`, SMS_USER: 'u', SMS_PASSWORD: 'p', SMS_SIGNING_KEY: 'test-sms', SMS_NUMBERS: '+919812300011', SMS_SIM: '1' }
+const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify', SMS_API: `http://localhost:${MOCK}`, SMS_USER: 'u', SMS_PASSWORD: 'p', SMS_SIGNING_KEY: 'test-sms', SMS_NUMBERS: '+919812300011', SMS_SIM: '1', EXOTEL_API: `http://localhost:${MOCK}`, EXOTEL_SID: 'acc', EXOTEL_KEY: 'k', EXOTEL_TOKEN: 't', EXOTEL_NUMBER: '08000000000', COUNSELLOR_PHONE: '+919812300099', APP_URL: BASE }
 const dir = mkdtempSync(join(tmpdir(), 'educrm-'))
 const got: { url: string; auth?: string; body: any }[] = []
 let refuse = false
@@ -22,11 +22,12 @@ before(async () => {
     if (q.url === '/echo') return void r.end('{"ok":true}')
     let raw = ''
     q.on('data', (d) => (raw += d)).on('end', () => {
-      got.push({ url: q.url!, auth: q.headers.authorization, body: JSON.parse(raw) })
+      got.push({ url: q.url!, auth: q.headers.authorization, body: q.url!.startsWith('/v1/') ? Object.fromEntries(new URLSearchParams(raw)) : JSON.parse(raw) })
       if (refuse) { r.statusCode = 400; return void r.end('{"error":{"code":131047}}') }
       // Apps Script answers with a redirect to the real reply.
       if (q.url === '/exec') { r.writeHead(302, { location: `http://localhost:${MOCK}/echo` }); return void r.end() }
       if (q.url === '/3rdparty/v1/messages') { r.statusCode = 202; return void r.end('{"id":"sms1","state":"Pending"}') }
+      if (q.url!.startsWith('/v1/')) return void r.end('{"Call":{"Sid":"c1","Status":"in-progress"}}')
       r.end('{"messages":[{"id":"wamid.1"}]}')
     })
   }).listen(MOCK)
@@ -125,6 +126,33 @@ test('SMS: only messages meant for us are kept, and real SMS never goes to a str
   const sent = got.length
   assert.equal(await send('9812300014'), 400)
   assert.equal(got.length, sent, 'a stranger is never texted')
+})
+
+test('phone: both people are rung by the college number, and only the phone company can report the result', async () => {
+  const m = await meera()
+  for (const phone of ['9812300011', '9812300015']) await pub('/enquiry', { name: 'Call Test', phone, course: 'BCA', consent: true, adult: true })
+  const id = await find(m, '9812300011'), stranger = await find(m, '9812300015')
+  const call = (who: string) => m(`/crm/leads/${who}/send`, 'POST', { channel: 'call', body: 'Phone call.' })
+  const last = async () => (await m('/crm/leads/' + id)).json.events.filter((e: any) => e.channel === 'call' && e.direction === 'out').at(-1).meta
+  const report = async (body: object, url = got.at(-1)!.body.StatusCallback) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).status
+
+  const sent = got.length
+  assert.equal((await call(stranger)).json.simulated, true)
+  assert.equal(got.length, sent, 'a stranger is never rung')
+  assert.deepEqual((await call(id)).json, { status: 'ringing', simulated: false })
+  const asked = got.at(-1)!
+  assert.equal(asked.url, '/v1/Accounts/acc/Calls/connect.json'); assert.equal(asked.auth, 'Basic ' + btoa('k:t'))
+  assert.equal(asked.body.From, '+919812300099'); assert.equal(asked.body.To, '+919812300011'); assert.equal(asked.body.CallerId, '08000000000')
+
+  assert.equal(await report({ Status: 'completed', ConversationDuration: 60 }, asked.body.StatusCallback.replace(/sig=.*/, 'sig=AAAA')), 401)
+  assert.equal((await last()).status, 'ringing')
+  assert.equal(await report({ Status: 'completed', ConversationDuration: 130 }), 200)
+  assert.equal((await last()).status, 'connected'); assert.equal((await last()).minutes, 2)
+
+  await call(id)
+  await report({ Status: 'completed', Duration: 25, ConversationDuration: 0 })
+  assert.equal((await last()).status, 'failed'); assert.equal((await last()).reason, 'no-answer')
+  assert.ok((await m('/crm/leads/' + id)).json.lead.waiting_since, 'a call nobody answered is not a reply')
 })
 
 test('email: a signed email arrives once and the reply is signed for the Gmail script', async () => {

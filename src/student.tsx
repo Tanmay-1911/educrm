@@ -18,7 +18,9 @@ const WHY: Record<number, string> = {
   130497: 'Meta does not let our account message this country',
 }
 /** What the phone or WhatsApp says happened to a message we sent. */
-function Delivery({ sms, status, code, reason }: { sms: boolean; status?: string; code?: number | null; reason?: string | null }) {
+function Delivery({ channel, status, code, reason }: { channel: string; status?: string; code?: number | null; reason?: string | null }) {
+  if (channel === 'call') return status === 'failed' ? <b className="hot">{reason === 'busy' ? 'The line was busy' : reason === 'failed' ? 'The call did not go through' : 'Nobody picked up'}</b> : <>{status === 'ringing' ? 'Calling' : 'Connected'}</>
+  const sms = channel === 'sms'
   if (sms && status === 'sent') return <>Given to the office phone</>
   if (status !== 'failed') return <>{cap(status ?? 'sent')}</>
   if (sms) return <b className="hot">Not delivered. The office phone could not send it. {reason || 'Check its SIM'}</b>
@@ -33,6 +35,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState('')
   const [callAt, setCallAt] = useState<number | null>(null)
+  const [ringing, setRinging] = useState(false)
   const [liveCall, setLiveCall] = useState<'voice' | 'video' | null>(null)
   const end = useRef<HTMLOListElement>(null)
   const count = data?.events.length ?? 0
@@ -60,7 +63,12 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
   const used = [...new Set(events.map((e) => e.channel))].filter((c) => c !== 'system')
 
   const first = l.name.split(' ')[0]
-  const onCall = !!liveCall || callAt !== null
+  const onCall = !!liveCall || callAt !== null || ringing
+  // A real phone call rings the counsellor first. Its result comes from the phone company, not from this screen.
+  const phone = async () => {
+    if (simulated.includes('call')) return setCallAt(Date.now())
+    if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'call', body: 'Phone call.' }))) setRinging(true)
+  }
   const late = !!l.waiting_since && Date.now() - l.waiting_since >= LATE_MS
 
   return (
@@ -76,7 +84,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
           <div className="call-box">
             <button disabled={!can.live || onCall} title={can.live ? undefined : `${first} needs to have web chat open`} onClick={() => setLiveCall('video')}><Icon name="video" />Video</button>
             <button disabled={!can.live || onCall} title={can.live ? undefined : `${first} needs to have web chat open`} onClick={() => setLiveCall('voice')}><Icon name="webcall" />Voice</button>
-            <button disabled={!can.phone || busy || onCall} title="Simulated in this demo" onClick={() => setCallAt(Date.now())}><Icon name="call" />Phone</button>
+            <button disabled={!can.phone || busy || onCall} title={simulated.includes('call') ? 'Simulated in this demo' : undefined} onClick={() => void phone()}><Icon name="call" />Phone</button>
           </div>
         </header>
         {used.length > 1 && <div className="chips" role="group" aria-label="Show channel">
@@ -88,14 +96,14 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
             <li key={e.id} className={`${e.direction} ${e.channel} c-${e.channel}`}>
               <span className="dot"><Icon name={e.channel} /></span>
               <div>
-                <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}{!e.simulated && (e.channel === 'whatsapp' || e.channel === 'sms') && e.direction === 'out' && <> · <Delivery sms={e.channel === 'sms'} {...e.meta} /></>}</small>
+                <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}{!e.simulated && (e.channel === 'whatsapp' || e.channel === 'sms' || (e.channel === 'call' && e.meta.status !== 'ended')) && e.direction === 'out' && <> · <Delivery channel={e.channel} {...e.meta} /></>}</small>
                 <p>{e.body}</p>
               </div>
             </li>
           ))}
         </ol>
         {fail && <p className="error" role="alert">{fail}</p>}
-        {liveCall ? <LiveCall leadId={id} name={l.name.split(' ')[0]} kind={liveCall} close={() => { setLiveCall(null); void reload() }} /> : callAt !== null ? <CallPanel name={l.name} start={callAt} done={async (body, minutes) => { if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'call', body, minutes }))) setCallAt(null) }} cancel={() => setCallAt(null)} busy={busy} /> : (
+        {liveCall ? <LiveCall leadId={id} name={l.name.split(' ')[0]} kind={liveCall} close={() => { setLiveCall(null); void reload() }} /> : ringing ? <RingPanel name={first} save={async (body) => { if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'note', body }))) setRinging(false) }} close={() => setRinging(false)} busy={busy} /> : callAt !== null ? <CallPanel name={l.name} start={callAt} done={async (body, minutes) => { if (await act(() => api(`/crm/leads/${id}/send`, 'POST', { channel: 'call', body, minutes }))) setCallAt(null) }} cancel={() => setCallAt(null)} busy={busy} /> : (
           <div className="composer">
             <div className="chips" role="group" aria-label="Send by">
               {WRITE.map((c) => <button key={c} aria-pressed={ch === c} disabled={!usable(c)} title={usable(c) ? undefined : c === 'webchat' ? 'The student has not opened web chat' : 'No contact saved'} onClick={() => setChannel(c)}><Icon name={c} />{CH[c]}</button>)}
@@ -130,6 +138,17 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
         </details>
       </aside>
     </>
+  )
+}
+
+function RingPanel({ name, save, close, busy }: { name: string; save: (note: string) => void; close: () => void; busy: boolean }) {
+  const [note, setNote] = useState('')
+  return (
+    <div className="composer calling">
+      <p><b>Pick up your phone.</b> Then {name}’s phone rings. <span className="muted">You both see the college’s number, never each other’s.</span></p>
+      <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you agree on?" aria-label="Call notes" autoFocus maxLength={2000} />
+      <div className="actions"><button onClick={close}>Close without a note</button><button className="primary" disabled={busy || !note.trim()} onClick={() => save(note)}>Save note</button></div>
+    </div>
   )
 }
 

@@ -17,6 +17,8 @@
 
 **Live calls:** sound and picture go directly between the two browsers, encrypted, and are not recorded or stored. Only the time, length and result are saved. Because the link is direct, each browser can learn the other's internet address. A relay server would hide it.
 
+**Phone calls, when connected:** Exotel rings both people from its own number, so the counsellor never sees the student's number and the student never sees the counsellor's. Calls are not recorded. Each call's report address is signed, so nobody can fake a result.
+
 **Email, WhatsApp and SMS, when connected:** the contact is decrypted on the server only at the moment of sending. Google, Meta or the SMS gateway then handles that message under its own terms. The Gmail script reads only mail sent to its `+educrm` address. SMS that is not from a known student, and does not start with `EDUCRM`, is dropped without being saved.
 
 ## What this does not stop

@@ -1,4 +1,4 @@
-import { hmacSign } from './crypto.ts'
+import { hmacSign, hmacVerify, randomId } from './crypto.ts'
 import type { Env } from './env.ts'
 
 const enc = new TextEncoder()
@@ -91,4 +91,37 @@ export function smsEvent(b: any): { in: { id: string; phone: string; body: strin
   if (b?.event === 'sms:received' && typeof b.id === 'string' && typeof p?.message === 'string') return { in: { id: b.id, phone: String(p.sender ?? p.phoneNumber ?? ''), body: p.message } }
   const status = b?.event === 'sms:delivered' ? 'delivered' : b?.event === 'sms:failed' ? 'failed' : null
   return status && typeof p?.messageId === 'string' ? { report: { externalId: smsId(p.messageId), status, step: STEPS.indexOf(status), code: null, reason: typeof p.reason === 'string' ? (/\(([^)]+)\)/.exec(p.reason)?.[1] ?? p.reason).slice(0, 120) : undefined } } : null
+}
+
+/* ---------- Phone calls: Exotel rings the counsellor, then the student, and joins them. Both see only Exotel's number ---------- */
+
+export const callReady = (env: Env) => !!env.EXOTEL_SID && !!env.EXOTEL_KEY && !!env.EXOTEL_TOKEN && !!env.EXOTEL_NUMBER && !!env.COUNSELLOR_PHONE && !!env.APP_URL
+const callId = (ref: string) => `call-out:${ref}`
+
+export async function startCall(env: Env, to: string) {
+  // Exotel does not sign its reports, so each call gets its own address that nobody else can guess.
+  const ref = randomId()
+  const report = `${env.APP_URL}/api/hooks/call?ref=${encodeURIComponent(ref)}&sig=${encodeURIComponent(await hmacSign(env.GATEWAY_SECRET, 'call\n' + ref))}`
+  const r = await fetch(`${env.EXOTEL_API ?? 'https://api.in.exotel.com'}/v1/Accounts/${env.EXOTEL_SID}/Calls/connect.json`, {
+    method: 'POST',
+    headers: { authorization: 'Basic ' + btoa(`${env.EXOTEL_KEY}:${env.EXOTEL_TOKEN}`) },
+    body: new URLSearchParams({
+      From: env.COUNSELLOR_PHONE!, To: to, CallerId: env.EXOTEL_NUMBER!, TimeLimit: '600', TimeOut: '30', Record: 'false',
+      StatusCallback: report, 'StatusCallbackEvents[0]': 'terminal', StatusCallbackContentType: 'application/json',
+    }),
+  })
+  const j = (await r.json().catch(() => null)) as { Call?: { Sid?: string } } | null
+  if (!r.ok || !j?.Call?.Sid) throw new Error(`Exotel answered ${r.status}`)
+  return { status: 'ringing', externalId: callId(ref) }
+}
+
+export const callSigned = (env: Env, ref: string, sig: string) => hmacVerify(env.GATEWAY_SECRET, 'call\n' + ref, sig)
+
+/** "completed" can also mean that only the counsellor picked up, so the time they talked decides. */
+export function callReport(ref: string, b: any) {
+  const status = String(b?.Status ?? '').toLowerCase()
+  if (!['completed', 'failed', 'busy', 'no-answer', 'canceled'].includes(status)) return null
+  const talked = Number(b.ConversationDuration ?? b.Legs?.[1]?.OnCallDuration ?? b.Duration) || 0
+  const ok = status === 'completed' && talked > 0
+  return { externalId: callId(ref), status: ok ? 'connected' : 'failed', step: STEPS.length, code: null, reason: ok ? undefined : status === 'completed' ? 'no-answer' : status, minutes: ok ? Math.max(1, Math.round(talked / 60)) : undefined }
 }

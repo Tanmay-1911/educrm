@@ -4,10 +4,10 @@ import { allow, clientIp, COOKIE, loadSession, log, logAs, scope } from './acces
 import { hashPassword, hmacVerify, randomId, safeEqual, sha256, vault } from './crypto.ts'
 import { DAY, demo, MIN, type App, type User } from './env.ts'
 import { answerCall, crmCalls, ringingFor } from './calls.ts'
-import { addEvent, adapter, isChannel, receive, report, resolveLead, send, simulatedChannels } from './gateway.ts'
+import { addEvent, adapter, canRing, isChannel, receive, report, resolveLead, send, simulatedChannels } from './gateway.ts'
 import { validCidr } from './network.ts'
 import { maskEmail, normalEmail, normalPhone, redact } from './privacy.ts'
-import { smsEvent, smsSigned, whatsappMessages, whatsappReports, whatsappSigned } from './providers.ts'
+import { callReport, callSigned, smsEvent, smsSigned, whatsappMessages, whatsappReports, whatsappSigned } from './providers.ts'
 
 const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost']
 const PAGE = 20
@@ -263,11 +263,13 @@ crm.get('/leads/:id', async (c) => {
     `SELECT e.id,e.channel,e.direction,e.body_enc,e.meta,e.simulated,e.created_at,u.name by FROM events e LEFT JOIN users u ON u.id=e.user_id
      WHERE e.lead_id=? ORDER BY e.created_at DESC, e.rowid DESC LIMIT 100`,
   ).bind(id).all<any>()
-  const synthetic = await c.env.DB.prepare('SELECT 1 x FROM leads WHERE id=? AND synthetic=1').bind(id).first()
+  const row = await c.env.DB.prepare('SELECT synthetic,phone_hash FROM leads WHERE id=?').bind(id).first<{ synthetic: number; phone_hash: string | null }>()
+  const simulated = row?.synthetic ? ['whatsapp', 'sms', 'email', 'call'] : simulatedChannels(c.env)
+  if (!simulated.includes('call') && !(await canRing(c.env, v, row?.phone_hash ?? null))) simulated.push('call')
   const events = await Promise.all(ev.results.map(async ({ body_enc, meta, ...e }) => ({ ...e, meta: JSON.parse(meta), body: redact(await v.open(body_enc)) })))
   const chat = await c.env.DB.prepare('SELECT MAX(last_seen) seen FROM chats WHERE lead_id=?').bind(id).first<{ seen: number | null }>()
   const can = { webchat: chat?.seen != null, live: (chat?.seen ?? 0) > Date.now() - LIVE_MS, email: !!lead.email, phone: !!lead.phone }
-  return c.json({ pulse, lead, events: events.reverse(), can, simulated: synthetic ? ['whatsapp', 'sms', 'email', 'call'] : simulatedChannels(c.env) })
+  return c.json({ pulse, lead, events: events.reverse(), can, simulated })
 })
 
 crm.patch('/leads/:id', async (c) => {
@@ -572,6 +574,18 @@ app.post('/api/hooks/sms', async (c) => {
     const known = phone && (await c.env.DB.prepare('SELECT 1 FROM leads WHERE phone_hash=? AND synthetic=0').bind(await v.lookup(phone)).first())
     if (phone && (known || /^\s*educrm\b/i.test(e.in.body))) await receive(c.env, v, { channel: 'sms', body: e.in.body.slice(0, 4000), externalId: `sms:${e.in.id}`, contact: { phone } })
   }
+  return c.json({ ok: true })
+})
+
+// The report also holds both phone numbers, so only the result is read and nothing else is kept.
+app.post('/api/hooks/call', async (c) => {
+  const ref = text(c.req.query('ref'), 60)
+  if (!ref || !(await callSigned(c.env, ref, c.req.query('sig') ?? ''))) {
+    await log(c.env, { ip: clientIp(c) }, 'gateway', 'blocked', 'Bad call signature')
+    return c.json({ error: 'Bad signature' }, 401)
+  }
+  const r = callReport(ref, await c.req.json().catch(() => null))
+  if (r) await report(c.env, r)
   return c.json({ ok: true })
 })
 

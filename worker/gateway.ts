@@ -1,7 +1,7 @@
 import { randomId, type Vault } from './crypto.ts'
 import { allow } from './access.ts'
 import { DAY, type Env } from './env.ts'
-import { emailReady, sendEmail, sendSms, sendWhatsApp, smsReady, whatsappReady } from './providers.ts'
+import { callReady, emailReady, sendEmail, sendSms, sendWhatsApp, smsReady, startCall, whatsappReady } from './providers.ts'
 import { maskEmail, maskPhone, normalEmail, normalPhone } from './privacy.ts'
 
 /*
@@ -28,7 +28,7 @@ export function adapter(env: Env, channel: Channel): Adapter {
     case 'email': return emailReady(env) ? real((to, body) => sendEmail(env, to, body)) : simulator('sent')
     case 'whatsapp': return whatsappReady(env) ? real((to, body) => sendWhatsApp(env, to, body)) : simulator('delivered')
     case 'sms': return smsReady(env) ? real((to, body) => sendSms(env, to, body)) : simulator('delivered')
-    case 'call': return simulator('connected') // to a phone number. Browser voice calls are real, see calls.ts
+    case 'call': return callReady(env) ? real((to) => startCall(env, to)) : simulator('connected') // to a phone number. Browser calls are in calls.ts
   }
 }
 export const simulatedChannels = (env: Env) => CHANNELS.filter((c) => adapter(env, c).simulated)
@@ -115,17 +115,27 @@ async function smsBlocked(env: Env, leadId: string, to: string, body: string) {
   return (await allow(env, 'sms', 50, DAY)) ? null : 'The demo has sent its 50 SMS for today.'
 }
 
+/** A trial phone account may ring only numbers proven to be ours. A call to anyone else is simulated, and labelled so. */
+export async function canRing(env: Env, v: Vault, phoneHash: string | null) {
+  if (!callReady(env) || !phoneHash) return false
+  for (const n of (env.SMS_NUMBERS ?? '').split(',')) {
+    const p = normalPhone(n)
+    if (p && (await v.lookup(p)) === phoneHash) return true
+  }
+  return false
+}
+
 /** Saves a provider's delivery report on the message it is about, and tells open screens. */
-export async function report(env: Env, r: { externalId: string; status: string; step: number; code: number | null; reason?: string }) {
+export async function report(env: Env, r: { externalId: string; status: string; step: number; code: number | null; reason?: string; minutes?: number }) {
   const row = await env.DB.prepare(
-    "UPDATE events SET meta=json_set(meta,'$.status',?,'$.step',?,'$.code',?,'$.reason',?) WHERE external_id=? AND COALESCE(json_extract(meta,'$.step'),0)<? RETURNING lead_id",
-  ).bind(r.status, r.step, r.code, r.reason ?? null, r.externalId, r.step).first<{ lead_id: string }>()
+    "UPDATE events SET meta=json_set(meta,'$.status',?,'$.step',?,'$.code',?,'$.reason',?,'$.minutes',?) WHERE external_id=? AND COALESCE(json_extract(meta,'$.step'),0)<? RETURNING lead_id",
+  ).bind(r.status, r.step, r.code, r.reason ?? null, r.minutes ?? null, r.externalId, r.step).first<{ lead_id: string }>()
   // A reply that never arrived is no reply, so the student goes back to waiting.
   if (row) await env.DB.prepare('UPDATE leads SET v=v+1, waiting_since=CASE WHEN ? THEN COALESCE(waiting_since,?) ELSE waiting_since END WHERE id=?').bind(r.status === 'failed' ? 1 : 0, Date.now(), row.lead_id).run()
 }
 
 export async function send(env: Env, v: Vault, m: { leadId: string; channel: Channel; body: string; userId: string; meta?: Record<string, unknown> }) {
-  const lead = await env.DB.prepare('SELECT phone_enc,email_enc,synthetic FROM leads WHERE id=?').bind(m.leadId).first<{ phone_enc: string | null; email_enc: string | null; synthetic: number }>()
+  const lead = await env.DB.prepare('SELECT phone_enc,phone_hash,email_enc,synthetic FROM leads WHERE id=?').bind(m.leadId).first<{ phone_enc: string | null; phone_hash: string | null; email_enc: string | null; synthetic: number }>()
   if (!lead) return { error: 'Student not found' }
   let to = ''
   let chatId: string | undefined
@@ -139,7 +149,9 @@ export async function send(env: Env, v: Vault, m: { leadId: string; channel: Cha
     to = await v.open(sealed)
   }
   // An invented student's number could belong to a real person, so nothing real is ever sent to one.
-  const a = lead.synthetic && m.channel !== 'webchat' ? simulator('delivered') : adapter(env, m.channel)
+  const pretend = (lead.synthetic && m.channel !== 'webchat') || (m.channel === 'call' && !(await canRing(env, v, lead.phone_hash)))
+  const a = pretend ? simulator(m.channel === 'call' ? 'connected' : 'delivered') : adapter(env, m.channel)
+  if (m.channel === 'call' && !a.simulated && !(await allow(env, 'call', 20, DAY))) return { error: 'The demo has made its 20 phone calls for today.' }
   if (m.channel === 'sms' && !a.simulated) {
     const no = await smsBlocked(env, m.leadId, to, m.body)
     if (no) return { error: no }
@@ -149,7 +161,7 @@ export async function send(env: Env, v: Vault, m: { leadId: string; channel: Cha
     res = await a.deliver(to, m.body)
   } catch (e) {
     console.error(m.channel, (e as Error).message)
-    return { error: m.channel === 'whatsapp' ? 'WhatsApp did not accept this message. The student may need to write to us first.' : 'This message was not sent. Please try again.', failed: true }
+    return { error: m.channel === 'call' ? 'The call could not start. Please try again.' : m.channel === 'whatsapp' ? 'WhatsApp did not accept this message. The student may need to write to us first.' : 'This message was not sent. Please try again.', failed: true }
   }
   await addEvent(env, v, { ...m, direction: 'out', chatId, externalId: res.externalId, simulated: a.simulated, meta: { ...m.meta, ...res.meta, status: res.status } })
   return { status: res.status, simulated: a.simulated }
