@@ -7,7 +7,7 @@ import { answerCall, crmCalls, ringingFor } from './calls.ts'
 import { addEvent, adapter, isChannel, receive, report, resolveLead, send, simulatedChannels } from './gateway.ts'
 import { validCidr } from './network.ts'
 import { maskEmail, normalEmail, normalPhone, redact } from './privacy.ts'
-import { whatsappMessages, whatsappReports, whatsappSigned } from './providers.ts'
+import { smsEvent, smsSigned, whatsappMessages, whatsappReports, whatsappSigned } from './providers.ts'
 
 const STAGES = ['new', 'contacted', 'counselled', 'applied', 'admitted', 'lost']
 const PAGE = 20
@@ -554,6 +554,23 @@ app.post('/api/hooks/whatsapp', async (c) => {
   for (const r of whatsappReports(payload)) await report(c.env, r)
   for (const m of whatsappMessages(payload)) {
     await receive(c.env, c.get('vault'), { channel: 'whatsapp', body: m.body.slice(0, 4000), externalId: `whatsapp:${m.id}`, contact: { name: m.name.slice(0, 80), phone: m.phone } })
+  }
+  return c.json({ ok: true })
+})
+
+// The Android phone passes on every SMS it gets, bank codes included, so anything that is not for us is dropped unsaved.
+app.post('/api/hooks/sms', async (c) => {
+  const raw = await c.req.text()
+  if (!c.env.SMS_SIGNING_KEY || !(await smsSigned(c.env.SMS_SIGNING_KEY, raw, c.req.header('x-timestamp') ?? '', c.req.header('x-signature') ?? ''))) {
+    await log(c.env, { ip: clientIp(c) }, 'gateway', 'blocked', 'Bad SMS signature')
+    return c.json({ error: 'Bad signature' }, 401)
+  }
+  const e = smsEvent(JSON.parse(raw))
+  if (e && 'report' in e) await report(c.env, e.report)
+  if (e && 'in' in e) {
+    const v = c.get('vault'), phone = normalPhone(e.in.phone)
+    const known = phone && (await c.env.DB.prepare('SELECT 1 FROM leads WHERE phone_hash=? AND synthetic=0').bind(await v.lookup(phone)).first())
+    if (phone && (known || /^\s*educrm\b/i.test(e.in.body))) await receive(c.env, v, { channel: 'sms', body: e.in.body.slice(0, 4000), externalId: `sms:${e.in.id}`, contact: { phone } })
   }
   return c.json({ ok: true })
 })

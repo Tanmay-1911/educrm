@@ -17,9 +17,11 @@ const WHY: Record<number, string> = {
   131049: 'Meta limited messages to this person. Try again tomorrow',
   130497: 'Meta does not let our account message this country',
 }
-/** What WhatsApp says happened to a message we sent. */
-function Delivery({ status, code }: { status?: string; code?: number | null }) {
+/** What the phone or WhatsApp says happened to a message we sent. */
+function Delivery({ sms, status, code }: { sms: boolean; status?: string; code?: number | null }) {
+  if (sms && status === 'sent') return <>Given to the office phone</>
   if (status !== 'failed') return <>{cap(status ?? 'sent')}</>
+  if (sms) return <b className="hot">Not delivered. The office phone could not send it. Check its SIM</b>
   return <b className="hot">Not delivered. {(code && WHY[code]) || `Meta error ${code ?? 'unknown'}`}</b>
 }
 
@@ -86,7 +88,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
             <li key={e.id} className={`${e.direction} ${e.channel} c-${e.channel}`}>
               <span className="dot"><Icon name={e.channel} /></span>
               <div>
-                <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}{!e.simulated && e.channel === 'whatsapp' && e.direction === 'out' && <> · <Delivery {...e.meta} /></>}</small>
+                <small><b>{e.direction === 'in' ? l.name.split(' ')[0] : e.by ?? 'EduCRM'}</b> {e.channel !== 'system' && (e.meta.form ? 'Website form' : CH[e.channel])}{e.meta.minutes ? `, ${e.meta.minutes} min` : ''} · {when(e.created_at)}{e.simulated ? ' · simulated' : ''}{!e.simulated && (e.channel === 'whatsapp' || e.channel === 'sms') && e.direction === 'out' && <> · <Delivery sms={e.channel === 'sms'} {...e.meta} /></>}</small>
                 <p>{e.body}</p>
               </div>
             </li>
@@ -98,7 +100,7 @@ export function Student({ id, me, demo, from }: { id: string; me: User; demo: bo
             <div className="chips" role="group" aria-label="Send by">
               {WRITE.map((c) => <button key={c} aria-pressed={ch === c} disabled={!usable(c)} title={usable(c) ? undefined : c === 'webchat' ? 'The student has not opened web chat' : 'No contact saved'} onClick={() => setChannel(c)}><Icon name={c} />{CH[c]}</button>)}
             </div>
-            <textarea value={msg} rows={3} maxLength={2000} onChange={(e) => setMsg(e.target.value)} aria-label="Message"
+            <textarea value={msg} rows={3} maxLength={ch === 'sms' ? 450 : 2000} onChange={(e) => setMsg(e.target.value)} aria-label="Message"
               placeholder={ch === 'note' ? 'Only your team sees this note' : `Write to ${l.name.split(' ')[0]}`}
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendMsg() }} />
             <div className="actions">

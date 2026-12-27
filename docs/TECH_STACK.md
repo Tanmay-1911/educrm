@@ -9,6 +9,7 @@
 | Live calls | WebRTC, with public STUN servers from Cloudflare and Google | Browser to browser, so no per-minute fee |
 | Email | Gmail through Google Apps Script, when connected | Free, up to 100 recipients a day on a personal account |
 | WhatsApp | Meta WhatsApp Cloud API, when connected | Direct from Meta, with no reseller fee |
+| SMS | SMS Gateway for Android (open source, Apache 2.0) on an Android phone, when connected | Uses the phone's own SIM, so no SMS company account |
 | Tests | Node.js test runner | Built in |
 | Deployment | GitHub Actions, Wrangler | Repeatable, one click |
 | AI used to build it | Claude (Opus 5.6) through Claude Code: planning, code, tests and documents | AI model used |

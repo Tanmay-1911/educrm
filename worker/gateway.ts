@@ -1,6 +1,7 @@
 import { randomId, type Vault } from './crypto.ts'
-import type { Env } from './env.ts'
-import { emailReady, sendEmail, sendWhatsApp, whatsappReady } from './providers.ts'
+import { allow } from './access.ts'
+import { DAY, type Env } from './env.ts'
+import { emailReady, sendEmail, sendSms, sendWhatsApp, smsReady, whatsappReady } from './providers.ts'
 import { maskEmail, maskPhone, normalEmail, normalPhone } from './privacy.ts'
 
 /*
@@ -26,7 +27,7 @@ export function adapter(env: Env, channel: Channel): Adapter {
     case 'video': return real(async () => ({ status: 'live in the browser' })) // see calls.ts
     case 'email': return emailReady(env) ? real((to, body) => sendEmail(env, to, body)) : simulator('sent')
     case 'whatsapp': return whatsappReady(env) ? real((to, body) => sendWhatsApp(env, to, body)) : simulator('delivered')
-    case 'sms': return simulator('delivered')
+    case 'sms': return smsReady(env) ? real((to, body) => sendSms(env, to, body)) : simulator('delivered')
     case 'call': return simulator('connected') // to a phone number. Browser voice calls are real, see calls.ts
   }
 }
@@ -105,6 +106,15 @@ export async function receive(env: Env, v: Vault, m: { channel: Channel; contact
   return { leadId: lead.id, isNew: lead.isNew, duplicate: !fresh }
 }
 
+/** Real SMS spends a real SIM's money, and reviewers share this demo, so it never texts a stranger. */
+async function smsBlocked(env: Env, leadId: string, to: string, body: string) {
+  if (body.length > 450) return 'Keep an SMS under 450 characters.'
+  const listed = (env.SMS_NUMBERS ?? '').split(',').some((n) => normalPhone(n) === to)
+  const wrote = listed || (await env.DB.prepare("SELECT 1 FROM events WHERE lead_id=? AND channel='sms' AND direction='in' AND simulated=0 LIMIT 1").bind(leadId).first())
+  if (!wrote) return 'In this demo, real SMS goes only to students who texted us first.'
+  return (await allow(env, 'sms', 50, DAY)) ? null : 'The demo has sent its 50 SMS for today.'
+}
+
 /** Saves a provider's delivery report on the message it is about, and tells open screens. */
 export async function report(env: Env, r: { externalId: string; status: string; step: number; code: number | null }) {
   const row = await env.DB.prepare(
@@ -130,6 +140,10 @@ export async function send(env: Env, v: Vault, m: { leadId: string; channel: Cha
   }
   // An invented student's number could belong to a real person, so nothing real is ever sent to one.
   const a = lead.synthetic && m.channel !== 'webchat' ? simulator('delivered') : adapter(env, m.channel)
+  if (m.channel === 'sms' && !a.simulated) {
+    const no = await smsBlocked(env, m.leadId, to, m.body)
+    if (no) return { error: no }
+  }
   let res
   try {
     res = await a.deliver(to, m.body)

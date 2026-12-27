@@ -26,8 +26,9 @@ Built for the NOVA '26 AI Hackathon, on the TAWG Creatology problem statement.
 | Video and voice calls in the browser, with a student who has web chat open | Real |
 | Email | **Real, both ways**, through a Gmail account on the live app |
 | WhatsApp | **Receiving is real** on the live app. Replies are sent to Meta, but Meta does not deliver them until it has verified a registered business, which this demo does not have. The app shows "Not delivered" with that reason |
-| Without the keys | Email and WhatsApp are simulated until an account is connected, see [docs/CHANNELS.md](docs/CHANNELS.md). The yellow bar in the app names what is simulated at that moment |
-| SMS, calls to a phone number | **Simulated**, and labelled so on screen. |
+| SMS | Real code, through an Android phone. Real SMS goes only to students who texted first and to listed test numbers |
+| Without the keys | Email, WhatsApp and SMS are simulated until an account is connected, see [docs/CHANNELS.md](docs/CHANNELS.md). The yellow bar in the app names what is simulated at that moment |
+| Calls to a phone number | **Simulated**, and labelled so on screen. |
 | Messages to the 64 invented students | Always simulated, so a made-up number is never contacted. |
 
 ## Try it
@@ -46,7 +47,7 @@ flowchart LR
     B["Counsellor's browser<br/>device key that cannot be exported"]
   end
   S["Student<br/>website form and web chat"]
-  P["WhatsApp and email<br/>when connected,<br/>SMS and phone calls simulated"]
+  P["WhatsApp, email and SMS<br/>when connected,<br/>phone calls simulated"]
   subgraph CF["One Cloudflare Worker"]
     G{"Access check<br/>1 session  2 signed by an approved device<br/>3 office network  4 role"}
     A["CRM routes<br/>masked data only"]
@@ -68,7 +69,7 @@ flowchart LR
 |---|---|
 | `worker/access.ts` | The access check, roles, log and rate limits |
 | `worker/gateway.ts` | The one gateway, allocation and channel adapters |
-| `worker/providers.ts` | Gmail and WhatsApp |
+| `worker/providers.ts` | Gmail, WhatsApp and SMS |
 | `worker/calls.ts` | Introduces the two browsers for a live call |
 | `integrations/gmail.gs` | The script that runs inside the Gmail account |
 | `worker/privacy.ts` | Masking, and hiding of numbers typed inside messages |
@@ -102,7 +103,7 @@ For a real office: set `DEMO_MODE` to `false`, add the office's internet address
 
 ## Connect a real channel
 
-Email and WhatsApp: follow [docs/CHANNELS.md](docs/CHANNELS.md).
+Email, WhatsApp and SMS: follow [docs/CHANNELS.md](docs/CHANNELS.md).
 
 Any other: write its call in `worker/providers.ts`, pick it in `adapter()` in `worker/gateway.ts`, and point the provider's webhook, through a small signing step, at `POST /api/gateway/<channel>`. The student's number is decrypted only inside that call.
 

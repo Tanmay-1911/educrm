@@ -1,4 +1,4 @@
-# Connect email and WhatsApp
+# Connect email, WhatsApp and SMS
 
 Keys go only into **GitHub, Settings, Secrets and variables, Actions**. Never put one in the code or in a chat. After adding keys, run **Actions, Deploy** with the fresh box **unticked**.
 
@@ -24,3 +24,13 @@ Students write to `youraddress+educrm@gmail.com`. New mail reaches EduCRM within
 7. If real messages do not arrive, publish the app. Meta asks for an icon, a privacy policy address (`https://<your app>/privacy`) and a data deletion address (`https://<your app>/privacy#delete`).
 
 The first token Meta shows expires quickly. For one that lasts, make a system user token in Meta Business settings.
+
+## SMS, through an Android phone
+
+Uses the open source [SMS Gateway for Android](https://github.com/capcom6/android-sms-gateway) (Apache 2.0). The phone's own SIM sends and receives.
+
+1. Install the release `.apk` on an Android phone. Allow SMS access, turn on **Cloud Server**, press **Start Service** and choose **Sign Up**. Leave the encryption passphrase empty, so the app does not copy received SMS to its own server.
+2. Add GitHub secrets: `SMS_USER` and `SMS_PASSWORD` (shown in the app), `SMS_SIGNING_KEY` (Settings, Webhooks) and `SMS_NUMBERS` (numbers the demo may text first, separated by commas). Deploy. The deploy tells the gateway where to report.
+3. Text the phone from another number, starting with `EDUCRM`. The message appears in EduCRM.
+
+**Limits kept in code:** the phone passes on every SMS it receives, so EduCRM drops, unsaved, anything that is not from a known student and does not start with `EDUCRM`. Real SMS goes only to `SMS_NUMBERS` and to students who texted first, at most 50 a day.

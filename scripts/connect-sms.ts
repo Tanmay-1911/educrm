@@ -1,0 +1,19 @@
+/** Asks the SMS gateway to report to this app. Prints its answers, never a key or a number. */
+const env = (k: string) => (process.env[k] ?? '').trim()
+const headers = { authorization: 'Basic ' + btoa(`${env('SMS_USER')}:${env('SMS_PASSWORD')}`), 'content-type': 'application/json' }
+const url = env('APP_URL') + '/api/hooks/sms'
+const ask = async (path: string, body?: unknown) => {
+  const r = await fetch('https://api.sms-gate.app/3rdparty/v1/' + path, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined })
+  if (!r.ok) console.log(`::warning::SMS ${path}: the gateway said ${r.status}`)
+  return r.ok ? ((await r.json().catch(() => null)) as any) : null
+}
+
+for (const k of ['SMS_PASSWORD', 'SMS_SIGNING_KEY', 'SMS_NUMBERS']) if (!env(k)) console.log(`::warning::${k} is not saved`)
+const devices = await ask('devices')
+if (devices) console.log('SMS phone: ' + (devices.map((d: any) => 'last seen ' + d.lastSeen).join(', ') || 'none registered'))
+const hooks = await ask('webhooks')
+if (hooks) for (const event of ['sms:received', 'sms:delivered', 'sms:failed']) {
+  const there = hooks.some((h: any) => h.url === url && h.event === event)
+  if (there || (await ask('webhooks', { url, event }))) console.log(`SMS ${event}: connected`)
+}
+export {}

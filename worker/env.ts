@@ -14,6 +14,12 @@ export interface Env {
   WHATSAPP_APP_SECRET?: string
   WHATSAPP_VERIFY_TOKEN?: string
   WHATSAPP_API?: string
+  SMS_USER?: string
+  SMS_PASSWORD?: string
+  SMS_SIGNING_KEY?: string
+  /** Numbers the demo may text first, separated by commas. */
+  SMS_NUMBERS?: string
+  SMS_API?: string
 }
 export type Role = 'counsellor' | 'lead' | 'manager'
 export interface User { id: string; name: string; email: string; role: Role; team_id: string | null }

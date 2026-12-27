@@ -33,9 +33,9 @@ export async function sendWhatsApp(env: Env, to: string, body: string) {
 const sentId = (id: string) => `whatsapp-out:${id}`
 
 /** Meta signs each webhook with the app secret, in hex. */
-export async function whatsappSigned(secret: string, raw: string, header: string) {
-  const hex = /^sha256=([0-9a-f]{64})$/.exec(header)?.[1]
-  if (!hex) return false
+export const whatsappSigned = (secret: string, raw: string, header: string) => hexSigned(secret, raw, /^sha256=(.*)$/.exec(header)?.[1] ?? '')
+async function hexSigned(secret: string, raw: string, hex: string) {
+  if (!/^[0-9a-f]{64}$/.test(hex)) return false
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
   return crypto.subtle.verify('HMAC', key, Uint8Array.from(hex.match(/../g)!, (h) => parseInt(h, 16)), enc.encode(raw))
 }
@@ -63,4 +63,32 @@ export function whatsappMessages(payload: any) {
     }
   }
   return out
+}
+
+/* ---------- SMS: the open source SMS Gateway app on an Android phone sends and receives with its own SIM ---------- */
+
+export const smsReady = (env: Env) => !!env.SMS_USER && !!env.SMS_PASSWORD && !!env.SMS_SIGNING_KEY
+const smsId = (id: string) => `sms-out:${id}`
+
+export async function sendSms(env: Env, to: string, body: string) {
+  const r = await fetch((env.SMS_API ?? 'https://api.sms-gate.app') + '/3rdparty/v1/messages', {
+    method: 'POST',
+    headers: { authorization: 'Basic ' + btoa(`${env.SMS_USER}:${env.SMS_PASSWORD}`), 'content-type': 'application/json' },
+    // After an hour a waiting message is dropped, so a phone that was off does not send old news.
+    body: JSON.stringify({ textMessage: { text: body }, phoneNumbers: [to], ttl: 3600, withDeliveryReport: true }),
+  })
+  const j = (await r.json().catch(() => null)) as { id?: string } | null
+  if (!r.ok || !j?.id) throw new Error(`The SMS gateway answered ${r.status}`)
+  return { status: 'sent', externalId: smsId(j.id) }
+}
+
+/** The phone signs each report with a key that only it and we know. The time stops an old one being sent again. */
+export const smsSigned = async (key: string, raw: string, time: string, sig: string) =>
+  /^\d{10}$/.test(time) && Math.abs(Date.now() / 1000 - Number(time)) < 300 && hexSigned(key, raw + time, sig)
+
+export function smsEvent(b: any): { in: { id: string; phone: string; body: string } } | { report: { externalId: string; status: string; step: number; code: null } } | null {
+  const p = b?.payload
+  if (b?.event === 'sms:received' && typeof b.id === 'string' && typeof p?.message === 'string') return { in: { id: b.id, phone: String(p.sender ?? p.phoneNumber ?? ''), body: p.message } }
+  const status = b?.event === 'sms:delivered' ? 'delivered' : b?.event === 'sms:failed' ? 'failed' : null
+  return status && typeof p?.messageId === 'string' ? { report: { externalId: smsId(p.messageId), status, step: STEPS.indexOf(status), code: null } } : null
 }

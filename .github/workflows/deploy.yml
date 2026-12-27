@@ -62,11 +62,15 @@ jobs:
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
           WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
+          SMS_USER: ${{ secrets.SMS_USER }}
+          SMS_PASSWORD: ${{ secrets.SMS_PASSWORD }}
+          SMS_SIGNING_KEY: ${{ secrets.SMS_SIGNING_KEY }}
+          SMS_NUMBERS: ${{ secrets.SMS_NUMBERS }}
           # Public ids of the Meta app and its WhatsApp account, not keys.
           WHATSAPP_APP_ID: '1856050555632434'
           WHATSAPP_ACCOUNT_ID: '1907519280377457'
         run: |
-          node -e 'const o={};for(const k of ["EMAIL_SCRIPT_URL","EMAIL_SCRIPT_SECRET","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_APP_SECRET","WHATSAPP_VERIFY_TOKEN"])if(process.env[k])o[k]=process.env[k].trim();console.error("Saved keys: "+(Object.keys(o).join(", ")||"none"));require("fs").writeFileSync("/tmp/channels.json",JSON.stringify(o))'
+          node -e 'const o={};for(const k of ["EMAIL_SCRIPT_URL","EMAIL_SCRIPT_SECRET","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_APP_SECRET","WHATSAPP_VERIFY_TOKEN","SMS_USER","SMS_PASSWORD","SMS_SIGNING_KEY","SMS_NUMBERS"])if(process.env[k])o[k]=process.env[k].trim();console.error("Saved keys: "+(Object.keys(o).join(", ")||"none"));require("fs").writeFileSync("/tmp/channels.json",JSON.stringify(o))'
           if [ "$(cat /tmp/channels.json)" != "{}" ]; then npx wrangler secret bulk /tmp/channels.json; fi
           rm -f /tmp/channels.json
           if [ -n "$EMAIL_SCRIPT_URL" ]; then
@@ -75,6 +79,7 @@ jobs:
             case "$R" in '{"ok":false}') echo "Gmail script: reachable, refuses unsigned requests" ;; *) echo "::warning::Gmail script did not answer as expected. Check the web app URL and that access is Anyone." ;; esac
           fi
           if [ -n "$WHATSAPP_TOKEN" ]; then APP_URL="$URL" node scripts/connect-whatsapp.ts; fi
+          if [ -n "$SMS_USER" ]; then APP_URL="$URL" node scripts/connect-sms.ts; fi
       - name: Check the live app
         env:
           URL: ${{ steps.live.outputs.url }}

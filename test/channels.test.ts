@@ -11,7 +11,7 @@ import { b64, hmacSign, sha256, signingText } from '../worker/crypto.ts'
 
 const PORT = 8799, MOCK = 8798, BASE = `http://localhost:${PORT}`
 const vars = Object.fromEntries(readFileSync('.dev.vars', 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/"/g, '')]))
-const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify' }
+const KEYS = { EMAIL_SCRIPT_URL: `http://localhost:${MOCK}/exec`, EMAIL_SCRIPT_SECRET: 'test-email', WHATSAPP_API: `http://localhost:${MOCK}`, WHATSAPP_TOKEN: 'test-token', WHATSAPP_PHONE_ID: '111', WHATSAPP_APP_SECRET: 'test-app', WHATSAPP_VERIFY_TOKEN: 'test-verify', SMS_API: `http://localhost:${MOCK}`, SMS_USER: 'u', SMS_PASSWORD: 'p', SMS_SIGNING_KEY: 'test-sms', SMS_NUMBERS: '+919812300011' }
 const dir = mkdtempSync(join(tmpdir(), 'educrm-'))
 const got: { url: string; auth?: string; body: any }[] = []
 let refuse = false
@@ -26,6 +26,7 @@ before(async () => {
       if (refuse) { r.statusCode = 400; return void r.end('{"error":{"code":131047}}') }
       // Apps Script answers with a redirect to the real reply.
       if (q.url === '/exec') { r.writeHead(302, { location: `http://localhost:${MOCK}/echo` }); return void r.end() }
+      if (q.url === '/3rdparty/v1/messages') { r.statusCode = 202; return void r.end('{"id":"sms1","state":"Pending"}') }
       r.end('{"messages":[{"id":"wamid.1"}]}')
     })
   }).listen(MOCK)
@@ -90,6 +91,37 @@ test('WhatsApp: Meta can verify the address, a signed message arrives once, and 
   refuse = false
   assert.equal(failed.status, 400)
   assert.ok(!(await m('/crm/leads/' + id)).json.events.some((e: any) => e.body === 'Not delivered'), 'a failed message is not shown as sent')
+})
+
+test('SMS: only messages meant for us are kept, and real SMS never goes to a stranger', async () => {
+  let n = 0
+  const hook = (event: string, payload: object, key = 'test-sms', age = 0) => {
+    const raw = JSON.stringify({ id: 'evt' + ++n, event, payload }), ts = String(Math.floor(Date.now() / 1000) - age)
+    return fetch(BASE + '/api/hooks/sms', { method: 'POST', body: raw, headers: { 'x-timestamp': ts, 'x-signature': createHmac('sha256', key).update(raw + ts).digest('hex') } }).then((r) => r.status)
+  }
+  const text = (sender: string, message: string) => ({ messageId: 'm', sender, message })
+  assert.equal(await hook('sms:received', text('9812300012', 'EDUCRM hi'), 'wrong'), 401)
+  assert.equal(await hook('sms:received', text('9812300012', 'EDUCRM hi'), 'test-sms', 900), 401)
+  assert.equal(await hook('sms:received', text('VM-MYBANK', 'EDUCRM Your code is 123456')), 200)
+  assert.equal(await hook('sms:received', text('+919812300013', 'Dinner at 8?')), 200)
+  const m = await meera(), total = async (q: string) => (await m('/crm/leads?q=' + q)).json.total
+  assert.equal(await total('9812300013'), 0, 'a private message is not kept')
+  assert.equal(await hook('sms:received', text('+919812300012', 'EDUCRM Is BCA open?')), 200)
+  assert.equal(await hook('sms:received', text('9812300012', 'Second message')), 200)
+  const id = await find(m, '9812300012')
+  const events = async () => (await m('/crm/leads/' + id)).json.events.filter((e: any) => e.channel === 'sms')
+  assert.equal((await events()).length, 2)
+  assert.deepEqual((await m(`/crm/leads/${id}/send`, 'POST', { channel: 'sms', body: 'Yes it is' })).json, { status: 'sent', simulated: false })
+  assert.equal(got.at(-1)!.url, '/3rdparty/v1/messages'); assert.deepEqual(got.at(-1)!.body.phoneNumbers, ['+919812300012']); assert.equal(got.at(-1)!.auth, 'Basic ' + btoa('u:p'))
+  await hook('sms:delivered', { messageId: 'sms1' })
+  assert.equal((await events()).find((e: any) => e.direction === 'out').meta.status, 'delivered')
+
+  for (const phone of ['9812300011', '9812300014']) await pub('/enquiry', { name: 'Sms Test', phone, course: 'BCA', consent: true, adult: true })
+  const send = async (phone: string) => (await m(`/crm/leads/${await find(m, phone)}/send`, 'POST', { channel: 'sms', body: 'Hello' })).status
+  assert.equal(await send('9812300011'), 200, 'the listed number may be texted first')
+  const sent = got.length
+  assert.equal(await send('9812300014'), 400)
+  assert.equal(got.length, sent, 'a stranger is never texted')
 })
 
 test('email: a signed email arrives once and the reply is signed for the Gmail script', async () => {
