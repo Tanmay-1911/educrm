@@ -203,16 +203,19 @@ crm.get('/leads', async (c) => {
   const page = Math.min(Math.max(Number(c.req.query('page')) || 0, 0), 500)
   const where = [sc.sql]
   const args: unknown[] = [...sc.args]
-  if (STAGES.includes(stage)) { where.push('l.stage=?'); args.push(stage) }
   const phone = q && normalPhone(q)
   if (phone) { where.push('l.phone_hash=?'); args.push(await c.get('vault').lookup(phone)) }
   else if (q) { where.push("(l.name LIKE ? ESCAPE '!' OR l.course LIKE ? ESCAPE '!')"); const like = `%${q.replace(/[!%_]/g, '!$&')}%`; args.push(like, like) }
-  const [rows, total] = await c.env.DB.batch<any>([
-    c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE ${where.join(' AND ')} ORDER BY l.created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, page * PAGE),
-    c.env.DB.prepare(`SELECT COUNT(*) n FROM leads l WHERE ${where.join(' AND ')}`).bind(...args),
+  const one = STAGES.includes(stage)
+  const [rows, by] = await c.env.DB.batch<any>([
+    c.env.DB.prepare(`SELECT ${LEAD} ${FROM} WHERE ${where.join(' AND ')}${one ? ' AND l.stage=?' : ''} ORDER BY l.created_at DESC LIMIT ${PAGE} OFFSET ?`).bind(...args, ...(one ? [stage] : []), page * PAGE),
+    // Counted for every stage, so the stage bar shows where the others are.
+    c.env.DB.prepare(`SELECT l.stage, COUNT(*) n FROM leads l WHERE ${where.join(' AND ')} GROUP BY l.stage`).bind(...args),
   ])
-  await logList(c, `Students, page ${page + 1}${args.includes(stage) && stage ? `, ${stage}` : ''}${phone ? `, phone ending ${phone.slice(-2)}` : q ? `, search: ${redact(q)}` : ''}`)
-  return c.json({ pulse, leads: rows.results, total: total.results[0].n, page, size: PAGE })
+  const counts: Record<string, number> = Object.fromEntries(by.results.map((r) => [r.stage, r.n]))
+  const all = by.results.reduce((n: number, r) => n + r.n, 0)
+  await logList(c, `Students, page ${page + 1}${one ? `, ${stage}` : ''}${phone ? `, phone ending ${phone.slice(-2)}` : q ? `, search: ${redact(q)}` : ''}`)
+  return c.json({ pulse, leads: rows.results, total: one ? (counts[stage] ?? 0) : all, all, counts, page, size: PAGE })
 })
 
 crm.get('/board', async (c) => {

@@ -97,15 +97,19 @@ export function Students({ me, stage }: { me: User; stage: string }) {
   const [page, setPage] = useState(0)
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(0) }, 350); return () => clearTimeout(t) }, [q])
   useEffect(() => setPage(0), [stage])
-  const { data, error } = useApi<{ leads: Lead[]; total: number; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`, '', (d) => byLength(d.total))
+  const { data, error } = useApi<{ leads: Lead[]; total: number; all: number; counts: Record<string, number>; size: number }>(`/crm/leads?${new URLSearchParams({ q: term, stage, page: String(page) })}`, '', (d) => byLength(d.all))
+  // The last counts stay up while the next list loads, so the bar does not flicker.
+  const seen = useRef<{ all: number; counts: Record<string, number> } | null>(null)
+  if (data) seen.current = data
+  const tally = (s: string) => seen.current && <span className="count">{s ? (seen.current.counts[s] ?? 0) : seen.current.all}</span>
   return (
     <>
       <h1>Students</h1>
       <div className="filters">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, course or full phone number" aria-label="Search students" />
       </div>
-      <div className="chips stages" role="group" aria-label="Stage">
-        {['', ...STAGES].map((s) => <button key={s} className={s && 's-' + s} aria-pressed={stage === s} onClick={() => { location.hash = s ? '#/students/' + s : '#/students' }}>{s ? cap(s) : 'All stages'}</button>)}
+      <div className="stages" role="group" aria-label="Stage">
+        {['', ...STAGES].map((s) => <button key={s} aria-pressed={stage === s} onClick={() => { location.hash = s ? '#/students/' + s : '#/students' }}>{s ? cap(s) : 'All'}{tally(s)}</button>)}
       </div>
       {!data ? <State error={error} /> : data.leads.length === 0 ? <p className="muted pad">No student matches. Check the spelling or clear the filter.</p> : (
         <>
