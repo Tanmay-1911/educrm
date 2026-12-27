@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { ago, Avatar, Icon, State, useApi, whenFull, type Lead } from './ui.tsx'
+import { ago, Avatar, Icon, LATE_MS, State, useApi, whenFull, type Lead } from './ui.tsx'
 
 export interface Item extends Lead { preview?: string; via?: string }
-/** Shown as "4 h" or more, which rounds from three and a half. */
-export const LATE_MS = 3.5 * 3600_000
 /** How many the server found in each group. It looks for at most 20. */
 export type Found = Record<string, number>
 export const tally = (n = 0) => (n >= 20 ? '20+' : n)

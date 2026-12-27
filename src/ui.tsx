@@ -103,8 +103,10 @@ export interface Lead {
 export interface User { id: string; name: string; role: 'counsellor' | 'lead' | 'manager' }
 
 /** One line that says what this student needs next. */
+/** Shown as "4 h" or more, which rounds from three and a half. */
+export const LATE_MS = 3.5 * 3600_000
 export function Need({ l, short }: { l: Lead; short?: boolean }) {
-  if (l.waiting_since) return <span className="need reply">Waiting {ago(l.waiting_since)}{!short && ' for a reply'}</span>
+  if (l.waiting_since) return <span className={'need reply' + (Date.now() - l.waiting_since >= LATE_MS ? ' late' : '')}>Waiting {ago(l.waiting_since)}{!short && ' for a reply'}</span>
   if (l.next_action_at && !['admitted', 'lost'].includes(l.stage)) {
     const late = l.next_action_at < Date.now()
     return <span className={'need ' + (late ? 'late' : '')}>{l.next_action} · {late ? `${ago(l.next_action_at)} late` : day(l.next_action_at)}</span>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api.ts'
-import { LATE_MS, tally, type Found, type Item } from './queue.tsx'
-import { ago, Avatar, byLength, whenFull, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
+import { tally, type Found, type Item } from './queue.tsx'
+import { LATE_MS, ago, Avatar, byLength, whenFull, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
 
 const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
   <div className={'rows ' + (owner ? 'with-owner' : '')}>

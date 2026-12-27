@@ -63,7 +63,7 @@ label input, label select, label textarea { font-weight: 400; font-size: 1rem; }
 
 .rows { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .need { font-size: .92rem; } .need.quiet { color: var(--soft); }
-.need.reply { background: var(--sun); color: #3f2a00; font-weight: 600; padding: .12rem .55rem; border-radius: 6px; justify-self: start; }
+.need.reply { color: #8a5200; font-weight: 600; }
 .need.late { color: var(--red); font-weight: 600; } .need.fresh { color: var(--brand); font-weight: 600; }
 .filters { display: grid; gap: .7rem; margin: 1rem 0 .7rem; }
 .pager { display: flex; gap: 1rem; align-items: center; justify-content: center; margin-top: 1rem; }
@@ -73,7 +73,7 @@ label input, label select, label textarea { font-weight: 400; font-size: 1rem; }
 .col.over { box-shadow: inset 0 0 0 2px var(--brand); }
 .card { background: var(--card); border-radius: 8px; padding: .6rem .7rem; text-decoration: none; color: inherit; display: grid; gap: .1rem; line-height: 1.35; cursor: grab; }
 .card:hover { box-shadow: 0 2px 8px #16302e22; } .card small { color: var(--soft); } .card .need { font-size: .82rem; margin-top: .2rem; }
-.more { display: flex; justify-content: center; align-items: center; gap: .4rem; background: var(--s-bg); color: var(--s); font-weight: 600; font-size: .92rem; text-decoration: none; border-radius: 8px; padding: .55rem; } .more:hover { background: var(--s); color: #fff; }
+.more { display: flex; justify-content: center; align-items: center; gap: .4rem; color: var(--brand); font-weight: 600; font-size: .92rem; text-decoration: none; border-radius: 8px; padding: .55rem; } .more:hover { background: #d5dfdc; }
 
 dl { margin: 0; display: grid; gap: .1rem; } dt { color: var(--soft); font-size: .82rem; margin-top: .4rem; } dd { margin: 0; overflow-wrap: anywhere; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .45rem; } legend { font-weight: 550; font-size: .92rem; padding: 0; margin-bottom: .25rem; }
@@ -148,7 +148,7 @@ form { display: grid; gap: .9rem; } form.inline { display: flex; } dialog h2 { f
 .stages { display: flex; gap: 2px; background: #e2e9e7; border-radius: 12px; padding: 4px; margin-bottom: 1rem; overflow-x: auto; }
 .stages button { flex: 1 0 auto; background: none; border: 0; border-radius: 9px; color: var(--soft); padding: .5rem .8rem; } .stages button:hover:not([aria-pressed='true']) { background: #d5dfdc; }
 .stages [aria-pressed='true'] { background: var(--card); color: var(--brand); box-shadow: 0 1px 4px #16302e26; } .stages .count { margin-left: .4rem; font-variant-numeric: tabular-nums; }
-.board .col { border-top: 4px solid var(--s); } .board .col h2 { color: var(--s); }
+.board .col h2::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--s); margin-right: .5rem; }
 .talk .chips button[class^='c-']:not([aria-pressed='true']) .icon { color: var(--c); }
 
 
