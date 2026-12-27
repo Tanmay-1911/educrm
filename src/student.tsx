@@ -10,7 +10,7 @@ const WRITE = ['whatsapp', 'sms', 'email', 'webchat', 'note']
 
 const WHY: Record<number, string> = {
   131026: 'This number can’t receive it. WhatsApp may be missing or out of date',
-  131031: 'Meta has restricted our WhatsApp account',
+  131031: 'Meta must verify the college’s business before we can reply',
   131037: 'Meta has not approved our business name yet',
   131042: 'Meta wants billing details first',
   131047: 'More than 24 hours since the student wrote',
