@@ -483,7 +483,10 @@ pub.post('/chat/start', async (c) => {
   const lead = await resolveLead(c.env, c.get('vault'), e.contact!, 'webchat')
   if (!lead) return c.json({ error: 'Could not start the chat' }, 400)
   const token = randomId(32)
-  await c.env.DB.prepare('INSERT INTO chats (id,token_hash,lead_id,created_at) VALUES (?,?,?,?)').bind(randomId(), await sha256(token), lead.id, Date.now()).run()
+  const chatId = randomId()
+  await c.env.DB.prepare('INSERT INTO chats (id,token_hash,lead_id,created_at) VALUES (?,?,?,?)').bind(chatId, await sha256(token), lead.id, Date.now()).run()
+  const question = text(b.message, 1000)
+  if (question) await addEvent(c.env, c.get('vault'), { leadId: lead.id, channel: 'webchat', direction: 'in', body: question, chatId })
   return c.json({ token })
 })
 const chatOf = async (c: any) => {

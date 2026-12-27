@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, enrol, onLocked, outside } from './api.ts'
 import { Board, Report, Students, Today, WalkIn } from './pages.tsx'
 import { Queue } from './queue.tsx'
 import { Security } from './security.tsx'
 import { Student } from './student.tsx'
-import { Avatar, CH, Icon, STAGES, type User } from './ui.tsx'
+import { Avatar, CH, Front, Icon, STAGES, type User } from './ui.tsx'
 
 interface Me { user: User; gate: string; ip: string; device: string | null; reviewer: boolean; demo: boolean; simulated: string[] }
 const ROLE = { counsellor: 'Counsellor', lead: 'Team lead', manager: 'Manager' }
@@ -19,6 +19,17 @@ export function Staff() {
   return <Shell me={me} refresh={refresh} />
 }
 
+/** Stays in place from sign-in to device check, so the three steps are always in view. */
+const Door = ({ student, children }: { student?: boolean; children: ReactNode }) => (
+  <Front brand={<><img src="/icon.svg" alt="" width="32" />EduCRM</>} title="Every student conversation, safe in one place" lead="Three checks before anyone sees a student’s details:"
+    points={[
+      { mark: <Icon name="key" />, text: 'Your password', more: 'Checked first' },
+      { mark: <Icon name="computer" />, text: 'A registered office computer', more: 'A stolen password alone does not work' },
+      { mark: <Icon name="office" />, text: 'The office network', more: 'Student details stay in the office' },
+    ]}
+    go={student ? { href: '/apply', icon: 'college', text: 'I’m a student' } : undefined}>{children}</Front>
+)
+
 function Login({ done }: { done: () => Promise<void> }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,18 +43,16 @@ function Login({ done }: { done: () => Promise<void> }) {
     setBusy(false)
   }
   return (
-    <main className="door">
-      <form className="door-card" onSubmit={submit}>
-        <a className="back" href="/apply"><Icon name="back" />Back to the student page</a>
-        <img src="/icon.svg" alt="" width="44" />
-        <h1>Sign in to EduCRM</h1>
+    <Door student>
+      <form className="front-form" onSubmit={submit}>
+        <div><h1>Welcome back</h1><p className="muted">Sign in with your work account.</p></div>
         <label>Work email<input name="email" type="email" autoComplete="username" required autoFocus /></label>
         <label htmlFor="pw">Password</label>
         <div className="reveal"><input id="pw" name="password" type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" spellCheck={false} required /><button type="button" aria-pressed={show} aria-controls="pw" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}<span className="sr"> password</span></button></div>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
-    </main>
+    </Door>
   )
 }
 
@@ -61,8 +70,8 @@ function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
   const deviceOk = me.gate === 'network'
   const title = { unregistered: 'This device is not registered', pending: 'Waiting for a manager to approve this device', revoked: 'This device has been blocked', network: 'You are outside the office network' }[me.gate]
   return (
-    <main className="door">
-      <div className="door-card wide">
+    <Door>
+      <div className="front-form wide">
         <button className="back" onClick={() => void api('/logout', 'POST').finally(refresh)}><Icon name="back" />Back to sign in</button>
         <h1>{title}</h1>
         <p>Your password is right, but student data opens only on an office device, on the office network. This attempt was logged.</p>
@@ -74,7 +83,7 @@ function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
         {me.gate === 'unregistered' && (
           <form onSubmit={register}>
             <label>Name this device<input name="label" required maxLength={60} placeholder="Front desk laptop 3" /></label>
-            {me.demo && <label>Reviewer code <span className="muted">(judges only, leave empty otherwise)</span><input name="code" autoComplete="off" /></label>}
+            {me.demo && <label><span>Reviewer code <span className="muted">(judges only, leave empty otherwise)</span></span><input name="code" autoComplete="off" /></label>}
             {error && <p className="error" role="alert">{error}</p>}
             <button className="primary" disabled={busy}>Register this device</button>
           </form>
@@ -83,7 +92,7 @@ function Locked({ me, refresh }: { me: Me; refresh: () => Promise<void> }) {
         {me.gate === 'network' && outside.get() && <button className="primary" onClick={() => { outside.set(false); void refresh() }}>Go back inside the office</button>}
         {me.gate === 'network' && !outside.get() && <p className="muted">Your address is {me.ip}. A manager can add it under Security.</p>}
       </div>
-    </main>
+    </Door>
   )
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Media } from './call.tsx'
 import { describe, newPeer, openMedia, stop } from './rtc.ts'
-import { COURSES, Icon } from './ui.tsx'
+import { COURSES, Front, Icon } from './ui.tsx'
 
 async function call(path: string, method: string, data?: unknown, token?: string) {
   const r = await fetch('/api/public' + path, { method, headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...(token ? { 'x-chat-token': token } : {}) }, body: data ? JSON.stringify(data) : undefined })
@@ -27,22 +27,23 @@ export function Apply() {
     } catch (x) { setError((x as Error).message) }
   }
   return (
-    <main className="apply">
-      <div className="apply-intro">
-        <a className="back" href="/"><Icon name="back" />Back to staff sign in</a>
-        <img src="/icon.svg" alt="" width="44" />
-        <h1>Find the right course with a real counsellor</h1>
-        <p>Tell us what you want to study. You can chat now or ask for a call.</p>
-        <p className="muted small">This is a demo college. Use a made-up name. Give a phone number or email only if it is yours or made up for this test.</p>
-      </div>
+    <Front brand={<><Icon name="college" />Demo College</>} title="Find the right course with a real counsellor"
+      points={[
+        { mark: 1, text: 'Tell us your course and question', more: 'It takes about a minute' },
+        { mark: 2, text: 'A counsellor picks it up', more: 'They see your question before they talk to you' },
+        { mark: 3, text: 'Talk in the way you like', more: 'Chat here, by email or on a video call' },
+      ]}
+      foot="This is a demo college. Use a made-up name. Give a phone number or email only if it is yours or made up for this test."
+      go={{ href: '/', icon: 'system', text: 'Staff sign in' }}>
       {token ? <Chat token={token} end={() => { sessionStorage.removeItem('chat'); setToken('') }} /> : sent ? (
         <div className="door-card wide"><h2>Thank you</h2><p>A counsellor will contact you soon.</p><button onClick={() => setSent(false)}>Ask another question</button></div>
       ) : (
-        <form className="door-card wide" onSubmit={submit}>
+        <form className="front-form wide" onSubmit={submit}>
+          <h1>Ask a counsellor</h1>
           <div className="two">
             <label>Your name<input name="name" required maxLength={80} autoComplete="name" /></label>
             <label>Phone<input name="phone" required inputMode="tel" autoComplete="tel" placeholder="10 digits" /></label>
-            <label>Email <span className="muted">(optional)</span><input name="email" type="email" autoComplete="email" /></label>
+            <label><span>Email <span className="muted">(optional)</span></span><input name="email" type="email" autoComplete="email" /></label>
             <label>City<input name="city" maxLength={60} /></label>
           </div>
           <label>Course<select name="course" required defaultValue=""><option value="" disabled>Choose a course</option>{COURSES.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -51,10 +52,10 @@ export function Apply() {
           {!adult && <label>Parent or guardian who agrees to this<input name="guardian" required maxLength={80} /></label>}
           <label className="tick"><input type="checkbox" name="consent" />You may contact me about admission. My details are used only for this.</label>
           {error && <p className="error" role="alert">{error}</p>}
-          <div className="actions"><button value="call">Ask for a call</button><button value="chat" className="primary">Start chat</button></div>
+          <div className="two"><button value="call">Ask for a call</button><button value="chat" className="primary">Start chat</button></div>
         </form>
       )}
-    </main>
+    </Front>
   )
 }
 

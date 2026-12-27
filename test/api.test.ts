@@ -114,8 +114,9 @@ test('one phone number on seven channels gives one timeline', async () => {
   const p = phone()
   const pub = new Client()
   assert.equal((await pub.raw('/public/enquiry', 'POST', { name: 'Test Student', phone: p, course: 'BBA', consent: true, adult: true, message: `my number is ${p}` })).status, 200)
-  const chat = await pub.raw('/public/chat/start', 'POST', { name: 'Test Student', phone: '+91 ' + p, course: 'BBA', consent: true, adult: true })
+  const chat = await pub.raw('/public/chat/start', 'POST', { name: 'Test Student', phone: '+91 ' + p, course: 'BBA', consent: true, adult: true, message: 'Asked on the form' })
   const token = { 'x-chat-token': chat.json.token }
+  assert.equal((await pub.raw('/public/chat/messages', 'GET', undefined, token)).json.messages[0]?.body, 'Asked on the form', 'the first question is not lost')
   await pub.raw('/public/chat/send', 'POST', { body: 'Hello from chat' }, token)
   for (const ch of ['whatsapp', 'sms', 'call', 'email', 'video']) {
     const body = JSON.stringify({ id: `t-${p}-${ch}`, phone: '0' + p, body: `Hello from ${ch}` })
@@ -142,7 +143,7 @@ test('one phone number on seven channels gives one timeline', async () => {
   assert.equal((await m.raw(`/crm/leads/${id}/send`, 'POST', { channel: 'whatsapp', body: 'Text me on 98765 43210' })).status, 400)
   assert.equal((await m.raw(`/crm/leads/${id}/send`, 'POST', { channel: 'webchat', body: 'Hi from the counsellor' })).json.status, 'delivered')
   const mine = (await pub.raw('/public/chat/messages', 'GET', undefined, token)).json.messages
-  assert.deepEqual(mine.map((x: any) => x.body), ['Hello from chat', 'Hi from the counsellor'], 'a visitor sees only this chat')
+  assert.deepEqual(mine.map((x: any) => x.body), ['Asked on the form', 'Hello from chat', 'Hi from the counsellor'], 'a visitor sees only this chat')
 })
 test('blocked attempts are in the log, and opening too many students is stopped', async () => {
   const m = await staff('meera')

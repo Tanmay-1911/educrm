@@ -27,11 +27,33 @@ const PATHS: Record<string, string> = {
   out: 'M14 4H5v16h9M10 12h11m-4-4 4 4-4 4',
   next: 'M5 12h14m-6-6 6 6-6 6',
   back: 'M19 12H5m6-6-6 6 6 6',
+  key: 'M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm3-7 8-8m-3 3 3 3',
+  computer: 'M3 4h18v12H3V4Zm5 16h8m-4-4v4',
+  office: 'M4 21V8l8-5 8 5v13M9 21v-6h6v6',
+  college: 'm2 9 10-5 10 5-10 5L2 9Zm4 2.5V16c3 3 9 3 12 0v-4.5',
   system: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5v-9Z',
 }
 export const Icon = ({ name }: { name: string }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name] ?? PATHS.note} /></svg>
 )
+/** The frame of the pages before the app: what this place is on the left, the form on the right. */
+export function Front({ brand, title, lead, points, foot, go, children }: { brand: ReactNode; title: string; lead?: string; points: { mark: ReactNode; text: string; more: string }[]; foot?: string; go?: { href: string; icon: string; text: string }; children: ReactNode }) {
+  return (
+    <div className="front">
+      <aside>
+        <div className="brand">{brand}</div>
+        <div className="front-story">
+          <p className="front-title">{title}</p>
+          {lead && <p>{lead}</p>}
+          <ul>{points.map((p) => <li key={p.text}><span className="front-mark">{p.mark}</span><span><b>{p.text}</b><small>{p.more}</small></span></li>)}</ul>
+        </div>
+        {foot && <p className="front-foot">{foot}</p>}
+      </aside>
+      <main>{children}</main>
+      {go && <a className="front-go" href={go.href}><Icon name={go.icon} />{go.text}<Icon name="next" /></a>}
+    </div>
+  )
+}
 export const Stage = ({ s }: { s: string }) => <span className={'stage s-' + s}>{cap(s)}</span>
 export const Avatar = ({ name }: { name: string }) => <span className="avatar" aria-hidden="true">{name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
