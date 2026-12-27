@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ago, Avatar, Icon, State, useApi, whenFull, type Lead } from './ui.tsx'
 
-interface Item extends Lead { preview?: string; via?: string }
+export interface Item extends Lead { preview?: string; via?: string }
 /** Shown as "4 h" or more, which rounds from three and a half. */
 export const LATE_MS = 3.5 * 3600_000
 const NAMES: Record<string, string> = { today: 'Today', pipeline: 'Pipeline' }

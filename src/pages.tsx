@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from './api.ts'
-import { Avatar, byLength, whenFull, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
+import { LATE_MS, type Item } from './queue.tsx'
+import { ago, Avatar, byLength, whenFull, cap, CH, COURSES, Icon, Need, Stage, STAGES, State, useApi, type Lead, type User } from './ui.tsx'
 
 const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
   <div className={'rows ' + (owner ? 'with-owner' : '')}>
@@ -18,29 +19,39 @@ const Rows = ({ list, owner }: { list: Lead[]; owner: boolean }) => (
   </div>
 )
 
+const DAY_PLAN = [['reply', 'Reply first', 'Reply', 'Nobody is waiting for a reply.'], ['follow', 'Follow up today', 'Open', 'No follow-ups due today.'], ['new', 'Say hello', 'Say hello', 'No new students to greet.']]
+/** The day in three columns, most urgent on the left. Red is used for one thing only: this is late. */
 export function Today({ me }: { me: User }) {
-  const { data, error } = useApi<{ leads: Lead[] }>('/crm/today', '', (d) => whenFull(d.leads.length))
+  const { data, error } = useApi<{ leads: Item[] }>('/crm/today?preview=1', '', (d) => whenFull(d.leads.length))
   if (!data) return <State error={error} />
-  const groups = [['reply', 'Reply first', 'These students wrote to you and are waiting.'], ['follow', 'Follow up today', 'You promised to get back to them.'], ['new', 'Say hello', 'New students nobody has contacted yet.']]
+  const n = data.leads.length, hour = new Date().getHours()
   return (
     <>
-      <h1>{data.leads.length ? `${me.name.split(' ')[0]}, start at the top` : 'All clear for now'}</h1>
-      {!data.leads.length && <p className="muted">New messages and due follow-ups will show up here.</p>}
-      {data.leads.length > 0 && (
-        <div className="tiles">
-          {groups.map(([k, title]) => <a key={k} className={'tile t-' + k} href="#/today" onClick={(e) => { e.preventDefault(); document.getElementById('g-' + k)?.scrollIntoView({ behavior: 'smooth' }) }}><b>{data.leads.filter((l) => l.why === k).length}</b><span>{title}</span></a>)}
-        </div>
-      )}
-      {groups.map(([k, title, sub]) => {
-        const list = data.leads.filter((l) => l.why === k)
-        return list.length > 0 && (
-          <section key={k} id={'g-' + k} className={'group t-' + k}>
-            <h2>{title} <span className="count">{list.length}</span></h2>
-            <p className="muted sub">{sub}</p>
-            <Rows list={list} owner={me.role !== 'counsellor'} />
-          </section>
-        )
-      })}
+      <h1>Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, {me.name.split(' ')[0]}</h1>
+      <p className="muted">{n ? `${n >= 20 ? 'More than 20' : n} ${n === 1 ? 'student needs' : 'students need'} ${me.role === 'counsellor' ? 'you' : 'a counsellor'} today.` : 'All clear for now. New messages and due follow-ups will show up here.'}</p>
+      <div className="day">
+        {DAY_PLAN.map(([k, title, verb, none]) => {
+          const list = data.leads.filter((l) => l.why === k)
+          return (
+            <section key={k} className={'t-' + k}>
+              <h2>{title} <span className="count">{list.length}</span></h2>
+              {!list.length && <p className="muted small">{none}</p>}
+              {list.map((l, i) => {
+                const late = !!l.waiting_since && Date.now() - l.waiting_since >= LATE_MS
+                const via = l.via ?? (k === 'new' ? l.source : '')
+                return (
+                  <a key={l.id} className={`todo ${late ? 'late' : ''} ${late && !i ? 'first' : ''}`} href={'#/student/' + l.id}>
+                    <span className="todo-who"><Avatar name={l.name} /><span><b>{l.name}</b><small>{l.course}{me.role !== 'counsellor' && `, with ${l.owner ?? 'nobody yet'}`}</small></span>{l.waiting_since && <span className="todo-time"><span className="sr">Waiting </span>{ago(l.waiting_since)}</span>}</span>
+                    {l.preview && <span className="todo-says">{l.preview}</span>}
+                    {k === 'follow' && <Need l={l} />}
+                    <span className="todo-foot">{via ? <span className={'row-src c-' + via}><Icon name={via} />{CH[via]}</span> : <Stage s={l.stage} />}<span className="todo-go">{verb}<Icon name="next" /></span></span>
+                  </a>
+                )
+              })}
+            </section>
+          )
+        })}
+      </div>
     </>
   )
 }
