@@ -29,7 +29,7 @@ The first token Meta shows expires quickly. For one that lasts, make a system us
 
 Uses the open source [SMS Gateway for Android](https://github.com/capcom6/android-sms-gateway) (Apache 2.0). The phone's own SIM sends and receives.
 
-1. Install the release `.apk` on an Android phone. Allow SMS access, turn on **Cloud Server**, press **Start Service** and choose **Sign Up**. Leave the encryption passphrase empty, so the app does not copy received SMS to its own server.
+1. Install `app-release.apk` on an Android phone. The newest release may have no `.apk`; [version 1.80.1](https://github.com/capcom6/android-sms-gateway/releases/tag/v1.80.1) has one. Allow SMS access, turn on **Cloud Server**, press **Start Service** and choose **Sign Up**. Leave the encryption passphrase empty, so the app does not copy received SMS to its own server.
 2. Add GitHub secrets: `SMS_USER` and `SMS_PASSWORD` (shown in the app), `SMS_SIGNING_KEY` (Settings, Webhooks) and `SMS_NUMBERS` (numbers the demo may text first, separated by commas). Deploy. The deploy tells the gateway where to report.
 3. Text the phone from another number, starting with `EDUCRM`. The message appears in EduCRM.
 
